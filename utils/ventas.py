@@ -137,28 +137,42 @@ def crear_excel_ventas(detalle, resumen):
 
 
 def crear_grafica_ventas(resumen, fecha_inicio, fecha_fin):
-    etiquetas_equipo = resumen["Equipo"].astype(str)
-    codigos = resumen["Código"].fillna("").astype(str)
-    etiquetas = etiquetas_equipo.where(
-        codigos.eq(""), etiquetas_equipo + " (" + codigos + ")"
+    codigos = resumen["Código"].fillna("").astype(str).str.strip()
+    datos = resumen.assign(
+        Equipo_grafica=resumen["Equipo"].astype(str),
+        Referencia=codigos.where(codigos.ne(""), "Sin referencia"),
     )
-    datos = resumen.assign(Equipo_grafica=etiquetas)
-    por_equipo = datos.groupby("Equipo_grafica")["Unidades"].sum().sort_values(
-        ascending=False
+    principales_equipos = list(
+        datos.groupby("Equipo_grafica")["Unidades"]
+        .sum()
+        .sort_values(ascending=False)
+        .head(10)
+        .index
     )
-    principales = list(por_equipo.head(7).index)
+    principales_referencias = list(
+        datos.groupby("Referencia")["Unidades"]
+        .sum()
+        .sort_values(ascending=False)
+        .head(8)
+        .index
+    )
     datos["Equipo_grafica"] = datos["Equipo_grafica"].where(
-        datos["Equipo_grafica"].isin(principales), "Otros equipos"
+        datos["Equipo_grafica"].isin(principales_equipos), "Otros equipos"
     )
-    datos = datos.groupby(
-        ["Fecha", "Equipo_grafica"], as_index=False, sort=True
-    )["Unidades"].sum()
-    tabla = datos.pivot(
-        index="Fecha", columns="Equipo_grafica", values="Unidades"
-    ).fillna(0)
-    equipos = [equipo for equipo in principales if equipo in tabla.columns]
-    if "Otros equipos" in tabla.columns:
-        equipos.append("Otros equipos")
+    datos["Referencia"] = datos["Referencia"].where(
+        datos["Referencia"].isin(principales_referencias), "Otras referencias"
+    )
+    tabla = datos.pivot_table(
+        index="Equipo_grafica",
+        columns="Referencia",
+        values="Unidades",
+        aggfunc="sum",
+        fill_value=0,
+    )
+    tabla = tabla.loc[tabla.sum(axis=1).sort_values(ascending=False).index]
+    equipos = [ref for ref in principales_referencias if ref in tabla.columns]
+    if "Otras referencias" in tabla.columns:
+        equipos.append("Otras referencias")
 
     ancho, alto = 1400, 720
     izquierda, arriba, abajo, ancho_leyenda = 100, 100, 120, 330
@@ -192,7 +206,7 @@ def crear_grafica_ventas(resumen, fecha_inicio, fecha_fin):
 
     categorias = len(tabla.index)
     paso = grafica_ancho / max(categorias, 1)
-    ancho_barra = max(2, min(32, paso * 0.72))
+    ancho_barra = max(2, min(80, paso * 0.6))
     for indice, fecha in enumerate(tabla.index):
         x_centro = izquierda + paso * (indice + 0.5)
         y_base = y_fin
@@ -208,27 +222,21 @@ def crear_grafica_ventas(resumen, fecha_inicio, fecha_fin):
             )
             y_base -= alto_barra
 
-    max_etiquetas = 12
-    intervalo = max(1, (categorias + max_etiquetas - 1) // max_etiquetas)
-    indices_etiqueta = list(range(0, categorias, intervalo))
-    if categorias and indices_etiqueta[-1] != categorias - 1:
-        indices_etiqueta.append(categorias - 1)
-    for indice in indices_etiqueta:
-        fecha = tabla.index[indice]
+    for indice, equipo in enumerate(tabla.index):
         x = izquierda + paso * (indice + 0.5)
+        total = int(tabla.loc[equipo].sum())
         elementos_svg.append(
-            f'<line x1="{x:.1f}" y1="{y_fin}" x2="{x:.1f}" y2="{y_fin + 6}" stroke="#455a64"/>'
-        )
-        etiqueta_fecha = f"{fecha[8:10]}/{fecha[5:7]}"
-        elementos_svg.append(
-            f'<text x="{x:.1f}" y="{y_fin + 27}" text-anchor="middle" font-family="sans-serif" font-size="13" fill="#455a64">{etiqueta_fecha}</text>'
+            f'<text x="{x:.1f}" y="{y_fin + 20:.1f}" transform="rotate(35 {x:.1f} {y_fin + 20:.1f})" font-family="sans-serif" font-size="13" fill="#455a64">{escape(equipo[:28])} ({total})</text>'
         )
 
     elementos_svg.append(
-        f'<text x="{izquierda + grafica_ancho / 2:.1f}" y="{alto - 24}" text-anchor="middle" font-family="sans-serif" font-size="16" fill="#455a64">Fecha</text>'
+        f'<text x="{izquierda + grafica_ancho / 2:.1f}" y="{alto - 8}" text-anchor="middle" font-family="sans-serif" font-size="16" fill="#455a64">Equipo</text>'
     )
     elementos_svg.append(
         f'<text x="26" y="{arriba + grafica_alto / 2:.1f}" transform="rotate(-90 26 {arriba + grafica_alto / 2:.1f})" text-anchor="middle" font-family="sans-serif" font-size="16" fill="#455a64">Unidades</text>'
+    )
+    elementos_svg.append(
+        f'<text x="{derecha + 24}" y="{arriba - 14}" font-family="sans-serif" font-size="16" font-weight="bold" fill="#17324d">Referencia</text>'
     )
     for indice, equipo in enumerate(equipos):
         y = arriba + indice * 32

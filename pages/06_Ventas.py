@@ -108,8 +108,9 @@ else:
     grafica = crear_grafica_ventas(resumen, desde, hasta)
     components.html(grafica, height=720, scrolling=False)
     st.caption(
-        "La gráfica agrupa los equipos menos frecuentes como «Otros equipos»; "
-        "el Excel incluye todas las salidas."
+        "La gráfica agrupa por equipo y desglosa cada barra por referencia; los "
+        "menos frecuentes se agrupan como «Otros equipos» y «Otras referencias». "
+        "El Excel incluye todas las salidas."
     )
     st.download_button(
         "Descargar gráfica SVG",
