@@ -15,6 +15,7 @@ from utils.ventas import (
     grafica_barras_apiladas,
     grafica_barras_horizontales,
     grafica_linea,
+    listar_equipos_con_salidas,
     obtener_salidas_almacen,
     top_clientes,
     ventas_diarias,
@@ -153,6 +154,15 @@ class VentasTest(unittest.TestCase):
         ):
             self.assertTrue(svg.startswith('<svg xmlns="http://www.w3.org/2000/svg"'))
             self.assertTrue(svg.endswith("</svg>"))
+
+    def test_filtra_por_equipo_y_lista_equipos_con_salidas(self):
+        historial = obtener_salidas_almacen(date(2000, 1, 1), date(2026, 12, 31), equipo="Equipo A")
+
+        self.assertEqual(set(historial["Equipo"]), {"Equipo A"})
+        self.assertEqual(int(historial["Unidades"].sum()), 17)
+        self.assertEqual(
+            listar_equipos_con_salidas(), ["Equipo A", "Equipo D"]
+        )
 
     def test_permite_descargar_excel_sin_salidas_en_el_periodo(self):
         detalle = obtener_salidas_almacen(date(2025, 3, 1), date(2025, 3, 31))

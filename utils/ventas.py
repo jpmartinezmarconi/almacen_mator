@@ -68,10 +68,14 @@ def calcular_rango_fechas(
     raise ValueError("Selecciona un periodo válido.")
 
 
-def obtener_salidas_almacen(fecha_inicio, fecha_fin):
+def obtener_salidas_almacen(fecha_inicio, fecha_fin, equipo=None):
     if fecha_inicio > fecha_fin:
         raise ValueError("La fecha de inicio no puede ser posterior a la fecha final.")
 
+    filtro_equipo = " AND m.material = ?" if equipo else ""
+    parametros = (fecha_inicio.isoformat(), fecha_fin.isoformat()) + (
+        (equipo,) if equipo else ()
+    )
     conn = get_conn()
     try:
         filas = conn.execute(
@@ -85,13 +89,29 @@ def obtener_salidas_almacen(fecha_inicio, fecha_fin):
             "FROM almacen_movimientos m "
             "LEFT JOIN albaranes a ON a.id=m.albaran_id "
             "WHERE m.tipo='salida' AND substr(m.fecha, 1, 10) BETWEEN ? AND ? "
-            "AND (m.albaran_id IS NULL OR a.estado IN ('procesando', 'finalizado')) "
-            "ORDER BY m.fecha, m.id",
-            (fecha_inicio.isoformat(), fecha_fin.isoformat()),
+            "AND (m.albaran_id IS NULL OR a.estado IN ('procesando', 'finalizado'))"
+            + filtro_equipo
+            + " ORDER BY m.fecha, m.id",
+            parametros,
         ).fetchall()
     finally:
         conn.close()
     return pd.DataFrame(filas, columns=COLUMNAS_VENTAS)
+
+
+def listar_equipos_con_salidas():
+    conn = get_conn()
+    try:
+        filas = conn.execute(
+            "SELECT DISTINCT m.material FROM almacen_movimientos m "
+            "LEFT JOIN albaranes a ON a.id=m.albaran_id "
+            "WHERE m.tipo='salida' AND m.material <> '' "
+            "AND (m.albaran_id IS NULL OR a.estado IN ('procesando', 'finalizado')) "
+            "ORDER BY m.material"
+        ).fetchall()
+    finally:
+        conn.close()
+    return [fila[0] for fila in filas]
 
 
 def crear_resumen_ventas(detalle):

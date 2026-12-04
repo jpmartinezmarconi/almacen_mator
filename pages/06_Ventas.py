@@ -15,6 +15,7 @@ from utils.ventas import (
     grafica_barras_apiladas,    grafica_barras_horizontales,
     grafica_linea,
     inicio_base_dashboard,
+    listar_equipos_con_salidas,
     obtener_salidas_almacen,
     top_clientes,
     ventas_diarias,
@@ -180,6 +181,36 @@ else:
     st.caption("El cliente es la empresa del albarán (o quien lo solicita si no hay empresa).")
     st.subheader("Detalle de salidas")
     st.dataframe(detalle, use_container_width=True, hide_index=True)
+
+st.divider()
+st.subheader("Albaranes procesados por equipo")
+equipos_disponibles = listar_equipos_con_salidas()
+equipo = st.selectbox(
+    "Buscar equipo (escribe para filtrar)",
+    equipos_disponibles,
+    index=None,
+    placeholder="Escribe el nombre del equipo",
+    key="equipo_ventas",
+)
+if equipo:
+    historial = obtener_salidas_almacen(date(2000, 1, 1), hoy, equipo=equipo)
+    st.metric(
+        "Unidades procesadas de este equipo",
+        f"{int(historial['Unidades'].sum()):,}".replace(",", "."),
+    )
+    st.caption(
+        f"{historial['Albarán'].dropna().nunique()} albaranes procesados "
+        "(histórico completo, sin límite de fechas)."
+    )
+    st.dataframe(historial, use_container_width=True, hide_index=True)
+    nombre_equipo = re.sub(r"[^A-Za-z0-9_-]+", "_", equipo).strip("_") or "equipo"
+    st.download_button(
+        "Descargar albaranes del equipo (Excel)",
+        data=crear_excel_ventas(historial, crear_resumen_ventas(historial)),
+        file_name=f"albaranes_{nombre_equipo}.xlsx",
+        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        key="descargar_equipo_ventas",
+    )
 
 archivo_excel = crear_excel_ventas(detalle, resumen)
 st.download_button(
