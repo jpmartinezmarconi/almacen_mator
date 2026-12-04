@@ -20,6 +20,7 @@ paginas = [
     ("pages/03_Finalizados.py", "Finalizados", "✅"),
     ("pages/04_Reportes.py", "Reportes", "📊"),
     ("pages/05_Equipos.py", "Equipos", "🧰"),
+    ("pages/06_Ventas.py", "Ventas", "💰"),
     ("pages/07_Almacen.py", "Almacen Virtual", "📦"),
 ]
 
