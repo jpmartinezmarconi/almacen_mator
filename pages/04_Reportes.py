@@ -25,7 +25,11 @@ estado_filtro = st.selectbox(
 nombre_filtro = st.text_input("Buscar por nombre")
 empresa_filtro = st.text_input("Buscar por empresa")
 
-query = "SELECT id, nombre, empresa, solicitado_por, materiales, comentario, envio_recogida, estado, observaciones, mensaje_final, fecha FROM albaranes"
+query = (
+    "SELECT id, nombre, empresa, telefono, email, direccion_envio, solicitado_por, "
+    "materiales, comentario, envio_recogida, estado, observaciones, mensaje_final, fecha "
+    "FROM albaranes"
+)
 params = []
 condiciones = []
 
@@ -53,6 +57,9 @@ columnas = [
     "ID",
     "Nombre",
     "Empresa",
+    "Teléfono",
+    "Email",
+    "Dirección de envío",
     "Solicitado Por",
     "Materiales",
     "Comentario",

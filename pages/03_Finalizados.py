@@ -20,7 +20,8 @@ buscar_historial = bool(empresa_filtro.strip() or nombre_filtro.strip())
 fecha_hoy = datetime.now(ZoneInfo("Europe/Madrid")).date().isoformat()
 
 query = (
-    "SELECT id, nombre, empresa, solicitado_por, materiales, comentario, "
+    "SELECT id, nombre, empresa, telefono, email, direccion_envio, solicitado_por, "
+    "materiales, comentario, "
     "envio_recogida, estado, observaciones, mensaje_final, fecha, "
     "foto_preparacion FROM albaranes WHERE substr(fecha, 1, 10) = ?"
 )
@@ -45,10 +46,17 @@ resultados = cur.fetchall()
 st.caption("Mostrando todos los albaranes de hoy, desde las 00:00 hasta las 23:59. Puedes filtrar por empresa, nombre o estado.")
 
 for albaran in resultados:
-    id_, nombre, empresa, solicitado_por, materiales, comentario, envio_recogida, estado, obs, msg_final, fecha, foto_preparacion = albaran
+    (
+        id_, nombre, empresa, telefono, email, direccion_envio, solicitado_por,
+        materiales, comentario, envio_recogida, estado, obs, msg_final, fecha,
+        foto_preparacion,
+    ) = albaran
 
     with st.expander(f"#{id_} - {nombre} ({empresa}) [{estado}]"):
         st.write(f"Fecha: {fecha}")
+        st.write(f"Teléfono: {telefono or ''}")
+        st.write(f"Email: {email or ''}")
+        st.write(f"Dirección de envío: {direccion_envio or ''}")
         st.write(f"Materiales:\n{materiales}")
         st.write(f"Comentario: {comentario}")
         st.write(f"Entrega: {envio_recogida}")

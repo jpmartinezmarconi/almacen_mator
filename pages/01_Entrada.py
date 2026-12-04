@@ -18,6 +18,9 @@ st.title("Albarán de Entrada")
 
 nombre = st.text_input("Nombre")
 empresa = st.text_input("Empresa")
+telefono = st.text_input("Teléfono")
+email = st.text_input("Email")
+direccion_envio = st.text_input("Dirección de envío")
 solicitado_por = st.text_input("Solicitado por")
 
 st.subheader("Materiales pedidos")
@@ -124,6 +127,9 @@ if st.button("Enviar albarán"):
     datos = {
         "nombre": nombre,
         "empresa": empresa,
+        "telefono": telefono,
+        "email": email,
+        "direccion_envio": direccion_envio,
         "solicitado_por": solicitado_por,
         "materiales": "\n".join(materiales),
         "comentario": comentario,
@@ -134,9 +140,11 @@ if st.button("Enviar albarán"):
     }
 
     cur.execute("""
-        INSERT INTO albaranes (nombre, empresa, solicitado_por, materiales, comentario,
-        envio_recogida, estado, observaciones, fecha)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO albaranes (
+            nombre, empresa, telefono, email, direccion_envio, solicitado_por,
+            materiales, comentario, envio_recogida, estado, observaciones, fecha
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         RETURNING id
     """, tuple(datos.values()))
 

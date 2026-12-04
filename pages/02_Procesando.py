@@ -103,10 +103,16 @@ for albaran in pendientes:
         foto_preparacion,
         numero_serie,
         _,
+        telefono,
+        email,
+        direccion_envio,
     ) = albaran
 
     with st.expander(f"Albarán #{id_} - {nombre}"):
         st.write(f"Empresa: {empresa}")
+        st.write(f"Teléfono: {telefono or ''}")
+        st.write(f"Email: {email or ''}")
+        st.write(f"Dirección de envío: {direccion_envio or ''}")
         st.write(f"Solicitado por: {solicitado_por}")
         st.write(f"Materiales:\n{materiales}")
         st.write(f"Comentario: {comentario}")
@@ -256,9 +262,15 @@ for albaran in en_proceso:
         foto_preparacion,
         numero_serie,
         _,
+        telefono,
+        email,
+        direccion_envio,
     ) = albaran
     with st.expander(f"Albarán #{id_} - {nombre}"):
         st.write(f"Empresa: {empresa}")
+        st.write(f"Teléfono: {telefono or ''}")
+        st.write(f"Email: {email or ''}")
+        st.write(f"Dirección de envío: {direccion_envio or ''}")
         st.write(f"Materiales:\n{materiales}")
         consumos = obtener_consumos_albaran(id_)
         if consumos:
