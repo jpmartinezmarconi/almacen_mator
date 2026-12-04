@@ -27,13 +27,13 @@ if permisos is None:
 aplicar_cookie_pendiente()
 
 paginas = [
-    ("pages/01_Entrada.py", "Entrada", "📥", "entrada"),
-    ("pages/02_Procesando.py", "Procesando", "⚙️", "procesando"),
-    ("pages/03_Finalizados.py", "Finalizados", "✅", "finalizados"),
-    ("pages/04_Reportes.py", "Reportes", "📊", "reportes"),
-    ("pages/05_Equipos.py", "Equipos", "🧰", "equipos"),
-    ("pages/06_Ventas.py", "Ventas", "💰", "ventas"),
-    ("pages/07_Almacen.py", "Almacen Virtual", "📦", "almacen"),
+    ("secciones/01_Entrada.py", "Entrada", "📥", "entrada"),
+    ("secciones/02_Procesando.py", "Procesando", "⚙️", "procesando"),
+    ("secciones/03_Finalizados.py", "Finalizados", "✅", "finalizados"),
+    ("secciones/04_Reportes.py", "Reportes", "📊", "reportes"),
+    ("secciones/05_Equipos.py", "Equipos", "🧰", "equipos"),
+    ("secciones/06_Ventas.py", "Ventas", "💰", "ventas"),
+    ("secciones/07_Almacen.py", "Almacen Virtual", "📦", "almacen"),
 ]
 paginas = [pagina for pagina in paginas if pagina[3] in permisos]
 
