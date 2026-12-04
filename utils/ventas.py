@@ -136,116 +136,240 @@ def crear_excel_ventas(detalle, resumen):
     return salida.getvalue()
 
 
-def crear_grafica_ventas(resumen, fecha_inicio, fecha_fin):
-    codigos = resumen["Código"].fillna("").astype(str).str.strip()
-    datos = resumen.assign(
-        Equipo_grafica=resumen["Equipo"].astype(str),
-        Referencia=codigos.where(codigos.ne(""), "Sin referencia"),
-    )
-    principales_equipos = list(
-        datos.groupby("Equipo_grafica")["Unidades"]
-        .sum()
-        .sort_values(ascending=False)
-        .head(10)
-        .index
-    )
-    principales_referencias = list(
-        datos.groupby("Referencia")["Unidades"]
-        .sum()
-        .sort_values(ascending=False)
-        .head(8)
-        .index
-    )
-    datos["Equipo_grafica"] = datos["Equipo_grafica"].where(
-        datos["Equipo_grafica"].isin(principales_equipos), "Otros equipos"
-    )
-    datos["Referencia"] = datos["Referencia"].where(
-        datos["Referencia"].isin(principales_referencias), "Otras referencias"
-    )
-    tabla = datos.pivot_table(
-        index="Equipo_grafica",
-        columns="Referencia",
-        values="Unidades",
-        aggfunc="sum",
-        fill_value=0,
-    )
-    tabla = tabla.loc[tabla.sum(axis=1).sort_values(ascending=False).index]
-    equipos = [ref for ref in principales_referencias if ref in tabla.columns]
-    if "Otras referencias" in tabla.columns:
-        equipos.append("Otras referencias")
+COLORES_GRAFICA = (
+    "#2266a8", "#36a37c", "#e0a12f", "#9d68b5",
+    "#de6652", "#39a9c5", "#718096", "#b0b0b0",
+)
 
-    ancho, alto = 1400, 720
-    izquierda, arriba, abajo, ancho_leyenda = 100, 100, 120, 330
-    derecha = ancho - ancho_leyenda
-    grafica_ancho = derecha - izquierda
-    grafica_alto = alto - arriba - abajo
-    total_unidades = int(resumen["Unidades"].sum())
-    titulo = (
-        f"Salidas de almacen: {fecha_inicio:%d/%m/%Y} - {fecha_fin:%d/%m/%Y}"
+
+def _numero(valor):
+    return f"{valor:,.0f}".replace(",", ".")
+
+
+def _texto(x, y, contenido, tamano=13, ancla="start", color="#455a64", negrita=False, giro=None):
+    peso = ' font-weight="bold"' if negrita else ""
+    transformacion = f' transform="rotate({giro} {x:.1f} {y:.1f})"' if giro else ""
+    return (
+        f'<text x="{x:.1f}" y="{y:.1f}" text-anchor="{ancla}" font-family="sans-serif" '
+        f'font-size="{tamano}" fill="{color}"{peso}{transformacion}>{escape(str(contenido))}</text>'
     )
-    maximo = max(float(tabla[equipos].sum(axis=1).max()), 1)
-    colores = ("#2266a8", "#36a37c", "#e0a12f", "#9d68b5", "#de6652", "#39a9c5", "#718096", "#b0b0b0")
-    x_fin = izquierda + grafica_ancho
-    y_fin = arriba + grafica_alto
-    elementos_svg = [
+
+
+def _inicio_svg(ancho, alto, titulo):
+    return [
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{ancho}" height="{alto}" viewBox="0 0 {ancho} {alto}">',
         '<rect width="100%" height="100%" fill="white"/>',
-        f'<text x="{izquierda}" y="45" font-family="sans-serif" font-size="26" font-weight="bold" fill="#17324d">{escape(titulo)}</text>',
-        f'<text x="{izquierda}" y="75" font-family="sans-serif" font-size="17" fill="#455a64">Total: {total_unidades:,} unidades</text>',
+        _texto(20, 32, titulo, tamano=20, color="#17324d", negrita=True),
     ]
+
+
+def _cuadricula_vertical(elementos, maximo, izquierda, arriba, x_fin, y_fin):
     for marca in range(6):
-        valor = maximo * marca / 5
-        y = y_fin - grafica_alto * marca / 5
-        texto = f"{valor:,.0f}".replace(",", ".")
-        elementos_svg.append(
+        y = y_fin - (y_fin - arriba) * marca / 5
+        elementos.append(
             f'<line x1="{izquierda}" y1="{y:.1f}" x2="{x_fin}" y2="{y:.1f}" stroke="#d9e0e7"/>'
         )
-        elementos_svg.append(
-            f'<text x="{izquierda - 12}" y="{y + 5:.1f}" text-anchor="end" font-family="sans-serif" font-size="14" fill="#455a64">{escape(texto)}</text>'
+        elementos.append(
+            _texto(izquierda - 10, y + 5, _numero(maximo * marca / 5), ancla="end")
         )
 
-    categorias = len(tabla.index)
-    paso = grafica_ancho / max(categorias, 1)
-    ancho_barra = max(2, min(80, paso * 0.6))
-    for indice, fecha in enumerate(tabla.index):
-        x_centro = izquierda + paso * (indice + 0.5)
+
+def _etiquetas_x(elementos, etiquetas, izquierda, paso, y_fin, maximo_etiquetas, giro=None):
+    intervalo = max(1, -(-len(etiquetas) // maximo_etiquetas))
+    for indice, etiqueta in enumerate(etiquetas):
+        if indice % intervalo and indice != len(etiquetas) - 1:
+            continue
+        x = izquierda + paso * (indice + 0.5)
+        elementos.append(
+            _texto(x, y_fin + 22, etiqueta, ancla="end" if giro else "middle", giro=giro)
+        )
+
+
+def _leyenda(elementos, nombres, x, arriba):
+    for indice, nombre in enumerate(nombres):
+        y = arriba + indice * 28
+        elementos.append(
+            f'<rect x="{x}" y="{y}" width="16" height="16" fill="{COLORES_GRAFICA[indice % len(COLORES_GRAFICA)]}"/>'
+        )
+        elementos.append(_texto(x + 24, y + 13, str(nombre)[:28], tamano=14, color="#263238"))
+
+
+def grafica_linea(etiquetas, valores, titulo):
+    ancho, alto = 1000, 420
+    izquierda, arriba, y_fin, x_fin = 80, 60, 350, 970
+    maximo = max(max(valores, default=0), 1)
+    elementos = _inicio_svg(ancho, alto, titulo)
+    _cuadricula_vertical(elementos, maximo, izquierda, arriba, x_fin, y_fin)
+    paso = (x_fin - izquierda) / max(len(valores), 1)
+    puntos = [
+        (izquierda + paso * (indice + 0.5), y_fin - (y_fin - arriba) * valor / maximo)
+        for indice, valor in enumerate(valores)
+    ]
+    if puntos:
+        trazado = " ".join(f"{x:.1f},{y:.1f}" for x, y in puntos)
+        elementos.append(
+            f'<polyline points="{trazado}" fill="none" stroke="{COLORES_GRAFICA[0]}" stroke-width="3"/>'
+        )
+        for x, y in puntos:
+            elementos.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="3.5" fill="{COLORES_GRAFICA[0]}"/>')
+    _etiquetas_x(elementos, etiquetas, izquierda, paso, y_fin, 15, giro=-35)
+    elementos.append("</svg>")
+    return "\n".join(elementos)
+
+
+def grafica_barras_apiladas(etiquetas, series, titulo, leyenda=True):
+    ancho, alto = (1000 if leyenda else 700), 420
+    derecha = ancho - (230 if leyenda else 30)
+    izquierda, arriba, y_fin = 80, 60, 350
+    nombres = list(series)
+    totales = [
+        sum(series[nombre][indice] for nombre in nombres)
+        for indice in range(len(etiquetas))
+    ]
+    maximo = max(max(totales, default=0), 1)
+    elementos = _inicio_svg(ancho, alto, titulo)
+    _cuadricula_vertical(elementos, maximo, izquierda, arriba, derecha, y_fin)
+    paso = (derecha - izquierda) / max(len(etiquetas), 1)
+    ancho_barra = max(4, min(60, paso * 0.65))
+    for indice in range(len(etiquetas)):
+        x = izquierda + paso * (indice + 0.5) - ancho_barra / 2
         y_base = y_fin
-        for color_indice, equipo in enumerate(equipos):
-            unidades = float(tabla.at[fecha, equipo])
-            if not unidades:
+        for numero, nombre in enumerate(nombres):
+            valor = series[nombre][indice]
+            if not valor:
                 continue
-            alto_barra = grafica_alto * unidades / maximo
-            elementos_svg.append(
-                f'<rect x="{x_centro - ancho_barra / 2:.1f}" y="{y_base - alto_barra:.1f}" '
-                f'width="{ancho_barra:.1f}" height="{alto_barra:.1f}" '
-                f'fill="{colores[color_indice % len(colores)]}"/>'
+            alto_barra = (y_fin - arriba) * valor / maximo
+            elementos.append(
+                f'<rect x="{x:.1f}" y="{y_base - alto_barra:.1f}" width="{ancho_barra:.1f}" '
+                f'height="{alto_barra:.1f}" fill="{COLORES_GRAFICA[numero % len(COLORES_GRAFICA)]}"/>'
             )
             y_base -= alto_barra
+        if totales[indice]:
+            elementos.append(
+                _texto(x + ancho_barra / 2, y_base - 6, _numero(totales[indice]), tamano=12, ancla="middle")
+            )
+    _etiquetas_x(elementos, etiquetas, izquierda, paso, y_fin, 12, giro=-35)
+    if leyenda:
+        _leyenda(elementos, nombres, derecha + 20, arriba)
+    elementos.append("</svg>")
+    return "\n".join(elementos)
 
-    for indice, equipo in enumerate(tabla.index):
-        x = izquierda + paso * (indice + 0.5)
-        total = int(tabla.loc[equipo].sum())
-        elementos_svg.append(
-            f'<text x="{x:.1f}" y="{y_fin + 20:.1f}" transform="rotate(35 {x:.1f} {y_fin + 20:.1f})" font-family="sans-serif" font-size="13" fill="#455a64">{escape(equipo[:28])} ({total})</text>'
-        )
 
-    elementos_svg.append(
-        f'<text x="{izquierda + grafica_ancho / 2:.1f}" y="{alto - 8}" text-anchor="middle" font-family="sans-serif" font-size="16" fill="#455a64">Equipo</text>'
-    )
-    elementos_svg.append(
-        f'<text x="26" y="{arriba + grafica_alto / 2:.1f}" transform="rotate(-90 26 {arriba + grafica_alto / 2:.1f})" text-anchor="middle" font-family="sans-serif" font-size="16" fill="#455a64">Unidades</text>'
-    )
-    elementos_svg.append(
-        f'<text x="{derecha + 24}" y="{arriba - 14}" font-family="sans-serif" font-size="16" font-weight="bold" fill="#17324d">Referencia</text>'
-    )
-    for indice, equipo in enumerate(equipos):
-        y = arriba + indice * 32
-        color = colores[indice % len(colores)]
-        elementos_svg.append(
-            f'<rect x="{derecha + 24}" y="{y}" width="18" height="18" fill="{color}"/>'
+def grafica_barras(etiquetas, valores, titulo):
+    return grafica_barras_apiladas(etiquetas, {"Unidades": list(valores)}, titulo, leyenda=False)
+
+
+def grafica_barras_horizontales(etiquetas, valores, titulo):
+    ancho = 1000
+    izquierda, derecha, arriba = 260, 950, 60
+    alto_fila = 34
+    alto = arriba + max(len(etiquetas), 1) * alto_fila + 30
+    maximo = max(max(valores, default=0), 1)
+    elementos = _inicio_svg(ancho, alto, titulo)
+    for indice, (etiqueta, valor) in enumerate(zip(etiquetas, valores)):
+        y = arriba + indice * alto_fila
+        largo = (derecha - izquierda - 60) * valor / maximo
+        elementos.append(_texto(izquierda - 10, y + 19, str(etiqueta)[:34], tamano=14, ancla="end", color="#263238"))
+        elementos.append(
+            f'<rect x="{izquierda}" y="{y + 4}" width="{largo:.1f}" height="22" fill="{COLORES_GRAFICA[0]}"/>'
         )
-        elementos_svg.append(
-            f'<text x="{derecha + 52}" y="{y + 15}" font-family="sans-serif" font-size="15" fill="#263238">{escape(equipo[:39])}</text>'
-        )
-    elementos_svg.append("</svg>")
-    return "\n".join(elementos_svg)
+        elementos.append(_texto(izquierda + largo + 8, y + 20, _numero(valor), tamano=13))
+    elementos.append("</svg>")
+    return "\n".join(elementos)
+
+
+def inicio_base_dashboard(hoy, meses=12):
+    mes = hoy.year * 12 + hoy.month - 1 - (meses - 1)
+    return date(mes // 12, mes % 12 + 1, 1)
+
+
+def _con_periodos(detalle):
+    return detalle.assign(
+        Dia=detalle["Fecha"].str.slice(0, 10), Mes=detalle["Fecha"].str.slice(0, 7)
+    )
+
+
+def _lista_meses(hoy, meses):
+    inicio = inicio_base_dashboard(hoy, meses)
+    resultado = []
+    for desplazamiento in range(meses):
+        indice = inicio.year * 12 + inicio.month - 1 + desplazamiento
+        resultado.append(f"{indice // 12}-{indice % 12 + 1:02d}")
+    return resultado
+
+
+def calcular_kpis(detalle, hoy):
+    datos = _con_periodos(detalle)
+    mes_actual = hoy.strftime("%Y-%m")
+    mes_anterior = (hoy.replace(day=1) - timedelta(days=1)).strftime("%Y-%m")
+    en_mes = datos[datos["Mes"] == mes_actual]
+    unidades_mes = int(en_mes["Unidades"].sum())
+    unidades_anterior = int(datos.loc[datos["Mes"] == mes_anterior, "Unidades"].sum())
+    variacion = (
+        (unidades_mes - unidades_anterior) / unidades_anterior * 100
+        if unidades_anterior
+        else None
+    )
+    return {
+        "hoy": int(datos.loc[datos["Dia"] == hoy.isoformat(), "Unidades"].sum()),
+        "mes": unidades_mes,
+        "mes_anterior": unidades_anterior,
+        "variacion": variacion,
+        "pedidos": int(en_mes["Albarán"].dropna().nunique()),
+    }
+
+
+def ventas_diarias(detalle, hoy, dias=30):
+    datos = _con_periodos(detalle)
+    por_dia = datos.groupby("Dia")["Unidades"].sum()
+    fechas = [hoy - timedelta(days=dias - 1 - numero) for numero in range(dias)]
+    return (
+        [f"{fecha:%d/%m}" for fecha in fechas],
+        [int(por_dia.get(fecha.isoformat(), 0)) for fecha in fechas],
+    )
+
+
+def ventas_mensuales(detalle, hoy, meses=12):
+    por_mes = _con_periodos(detalle).groupby("Mes")["Unidades"].sum()
+    claves = _lista_meses(hoy, meses)
+    return [f"{clave[5:]}/{clave[:4]}" for clave in claves], [
+        int(por_mes.get(clave, 0)) for clave in claves
+    ]
+
+
+def familia_producto(equipo):
+    palabras = str(equipo or "").split()
+    return palabras[0].upper() if palabras else "SIN FAMILIA"
+
+
+def ventas_por_familia(detalle, hoy, meses=12, maximo_familias=6):
+    claves = _lista_meses(hoy, meses)
+    etiquetas = [f"{clave[5:]}/{clave[:4]}" for clave in claves]
+    datos = _con_periodos(detalle)
+    datos = datos.assign(Familia=datos["Equipo"].map(familia_producto))
+    principales = list(
+        datos.groupby("Familia")["Unidades"].sum().sort_values(ascending=False).head(maximo_familias).index
+    )
+    datos["Familia"] = datos["Familia"].where(datos["Familia"].isin(principales), "OTRAS")
+    por_familia = datos.groupby(["Familia", "Mes"])["Unidades"].sum()
+    nombres = principales + (["OTRAS"] if "OTRAS" in set(datos["Familia"]) else [])
+    series = {
+        nombre: [int(por_familia.get((nombre, clave), 0)) for clave in claves]
+        for nombre in nombres
+    }
+    return etiquetas, series
+
+
+def top_clientes(detalle, limite=10):
+    clientes = detalle["Empresa"].where(detalle["Empresa"].str.strip().ne(""), detalle["Solicitado por"])
+    clientes = clientes.where(clientes.str.strip().ne(""), "Sin cliente")
+    ranking = (
+        detalle.assign(Cliente=clientes)
+        .groupby("Cliente")["Unidades"]
+        .sum()
+        .sort_values(ascending=False)
+        .head(limite)
+    )
+    return list(ranking.index), [int(valor) for valor in ranking.values]
+
+

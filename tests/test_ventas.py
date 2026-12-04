@@ -7,11 +7,19 @@ from datetime import date
 from unittest.mock import patch
 
 from utils.ventas import (
+    calcular_kpis,
     calcular_rango_fechas,
     crear_excel_ventas,
-    crear_grafica_ventas,
     crear_resumen_ventas,
+    grafica_barras,
+    grafica_barras_apiladas,
+    grafica_barras_horizontales,
+    grafica_linea,
     obtener_salidas_almacen,
+    top_clientes,
+    ventas_diarias,
+    ventas_mensuales,
+    ventas_por_familia,
 )
 
 
@@ -111,13 +119,40 @@ class VentasTest(unittest.TestCase):
         resumen = crear_resumen_ventas(detalle)
 
         archivo_excel = crear_excel_ventas(detalle, resumen)
-        grafica = crear_grafica_ventas(
-            resumen, date(2026, 3, 1), date(2026, 3, 31)
-        )
 
         self.assertTrue(archivo_excel.startswith(b"PK"))
-        self.assertTrue(grafica.startswith('<svg xmlns="http://www.w3.org/2000/svg"'))
         self.assertEqual(int(resumen["Unidades"].sum()), 20)
+
+    def test_calcula_kpis_y_graficas_del_dashboard(self):
+        detalle = obtener_salidas_almacen(date(2026, 2, 1), date(2026, 3, 31))
+        hoy = date(2026, 3, 5)
+
+        kpis = calcular_kpis(detalle, hoy)
+        self.assertEqual(kpis["hoy"], 5)
+        self.assertEqual(kpis["mes"], 20)
+        self.assertEqual(kpis["mes_anterior"], 0)
+        self.assertIsNone(kpis["variacion"])
+        self.assertEqual(kpis["pedidos"], 2)
+
+        etiquetas, valores = ventas_diarias(detalle, hoy)
+        self.assertEqual((len(etiquetas), valores[-1], sum(valores)), (30, 5, 20))
+        etiquetas, valores = ventas_mensuales(detalle, hoy)
+        self.assertEqual((etiquetas[-1], valores[-1]), ("03/2026", 20))
+        etiquetas, series = ventas_por_familia(detalle, hoy)
+        self.assertEqual(sum(series["EQUIPO"]), 20)
+        self.assertEqual(
+            top_clientes(detalle),
+            (["Empresa A", "Empresa D", "Sin cliente"], [12, 5, 3]),
+        )
+
+        for svg in (
+            grafica_linea(*ventas_diarias(detalle, hoy), "Línea"),
+            grafica_barras(*ventas_mensuales(detalle, hoy), "Barras"),
+            grafica_barras_horizontales(*top_clientes(detalle), "Clientes"),
+            grafica_barras_apiladas(etiquetas, series, "Familias"),
+        ):
+            self.assertTrue(svg.startswith('<svg xmlns="http://www.w3.org/2000/svg"'))
+            self.assertTrue(svg.endswith("</svg>"))
 
     def test_permite_descargar_excel_sin_salidas_en_el_periodo(self):
         detalle = obtener_salidas_almacen(date(2025, 3, 1), date(2025, 3, 31))
