@@ -23,14 +23,8 @@ COLUMNAS_VENTAS = (
     "Dirección de envío",
     "Equipo",
     "Código",
-    "Palets",
-    "Unidades por palet",
-    "Unidades sueltas",
     "Unidades",
     "Referencia",
-    "Almacén",
-    "Sección",
-    "Ubicación",
 )
 COLUMNAS_RESUMEN = ("Fecha", "Equipo", "Código", "Unidades")
 
@@ -85,16 +79,11 @@ def obtener_salidas_almacen(fecha_inicio, fecha_fin):
             "COALESCE(a.nombre, ''), COALESCE(a.empresa, ''), "
             "COALESCE(a.telefono, ''), COALESCE(a.email, ''), "
             "COALESCE(a.direccion_envio, ''), m.material, "
-            "COALESCE(m.codigo_material, ''), m.palets, m.unidades_por_palet, "
-            "m.unidades_sueltas, "
+            "COALESCE(m.codigo_material, ''), "
             "(m.palets * m.unidades_por_palet + m.unidades_sueltas), "
-            "COALESCE(m.referencia, ''), COALESCE(alm.nombre, ''), "
-            "COALESCE(sec.nombre, ''), COALESCE(u.codigo, '') "
+            "COALESCE(m.referencia, '') "
             "FROM almacen_movimientos m "
             "LEFT JOIN albaranes a ON a.id=m.albaran_id "
-            "JOIN almacen_ubicaciones u ON u.id=m.ubicacion_id "
-            "JOIN almacen_secciones sec ON sec.id=u.seccion_id "
-            "JOIN almacenes alm ON alm.id=sec.almacen_id "
             "WHERE m.tipo='salida' AND substr(m.fecha, 1, 10) BETWEEN ? AND ? "
             "AND (m.albaran_id IS NULL OR a.estado IN ('procesando', 'finalizado')) "
             "ORDER BY m.fecha, m.id",
