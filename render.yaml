@@ -15,3 +15,5 @@ services:
         sync: false
       - key: DATABASE_URL
         sync: false
+      - key: USUARIO_VENTAS_ONLINE
+        sync: false

@@ -26,7 +26,6 @@ from utils.almacen import (
     transferir_material,
 )
 from utils.branding import mostrar_logo
-from utils.auth import get_password
 from utils.db import init_db
 from utils.inventario_exportacion import (
     crear_excel_inventario,
@@ -38,36 +37,6 @@ from utils.mapa_almacen import crear_html_mapa
 
 mostrar_logo()
 
-if not st.session_state.get("almacen_virtual_autorizado"):
-    st.title("Almacen Virtual")
-    st.info("Introduce una de las claves autorizadas para acceder a esta sección.")
-    passwords = {
-        configured_password
-        for key in (
-            "ALMACEN_VIRTUAL_PASSWORD",
-            "ALMACEN_VIRTUAL_PASSWORD_ADICIONAL",
-            "ALMACEN_VIRTUAL_PASSWORD_TERCERA",
-            "CEO_PASSWORD",
-        )
-        if (configured_password := get_password(key)) is not None
-    }
-    password = st.text_input("Contraseña", type="password")
-    if not passwords:
-        st.error(
-            "Configura al menos una contraseña en las variables de entorno de Render: "
-            "ALMACEN_VIRTUAL_PASSWORD, ALMACEN_VIRTUAL_PASSWORD_ADICIONAL, "
-            "ALMACEN_VIRTUAL_PASSWORD_TERCERA o CEO_PASSWORD."
-        )
-        st.stop()
-
-    if password:
-        if password in passwords:
-            st.session_state.almacen_virtual_autorizado = True
-            st.rerun()
-        else:
-            st.error("Contraseña incorrecta.")
-    st.stop()
-
 init_db()
 try:
     migrar_ubicaciones_estanteria()
@@ -75,9 +44,6 @@ except ValueError as error:
     st.error(str(error))
     st.stop()
 st.title("Almacen Virtual")
-if st.button("Cerrar sesión de Almacen Virtual"):
-    st.session_state.almacen_virtual_autorizado = False
-    st.rerun()
 
 st.caption(
     "Selecciona una nave, crea secciones con su capacidad en palets y registra "

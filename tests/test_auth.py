@@ -1,10 +1,15 @@
-import ast
 import os
 import unittest
-from pathlib import Path
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
-from utils.auth import get_password
+from utils.auth import (
+    DURACION_SESION_SEGUNDOS,
+    crear_token,
+    get_password,
+    hay_credenciales_configuradas,
+    permisos_para_clave,
+    validar_token,
+)
 
 
 class PasswordConfigurationTest(unittest.TestCase):
@@ -18,53 +23,64 @@ class PasswordConfigurationTest(unittest.TestCase):
             self.assertIsNone(get_password("ALMACEN_VIRTUAL_PASSWORD"))
 
 
-class VirtualWarehouseLoginTest(unittest.TestCase):
-    class StopPage(Exception):
-        pass
+class PermisosTest(unittest.TestCase):
+    VARIABLES = {
+        "ALBARANES_PASSWORD": "alb",
+        "EQUIPOS_PASSWORD": "equ",
+        "ALMACEN_VIRTUAL_PASSWORD": "alm",
+        "CEO_PASSWORD": "ceo",
+        "USUARIO_VENTAS_ONLINE": "ventas",
+    }
 
-    class SessionState(dict):
-        def __setattr__(self, name, value):
-            self[name] = value
+    def setUp(self):
+        patcher = patch.dict(os.environ, self.VARIABLES, clear=True)
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
-    def run_login(self, variables, password):
-        path = Path(__file__).resolve().parents[1] / "pages" / "07_Almacen.py"
-        module = ast.parse(path.read_text(encoding="utf-8"))
-        login = next(node for node in module.body if isinstance(node, ast.If))
-        code = compile(ast.Module(body=[login], type_ignores=[]), str(path), "exec")
-        streamlit = MagicMock()
-        streamlit.session_state = self.SessionState()
-        streamlit.text_input.return_value = password
-        streamlit.stop.side_effect = self.StopPage
-        streamlit.rerun.side_effect = self.StopPage
-        with patch.dict(os.environ, variables, clear=True):
-            with self.assertRaises(self.StopPage):
-                exec(code, {"st": streamlit, "get_password": get_password})
-        return streamlit
+    def test_cada_clave_concede_sus_permisos(self):
+        comunes = {"entrada", "finalizados", "reportes", "ventas"}
+        self.assertEqual(permisos_para_clave("alb"), comunes | {"procesando"})
+        self.assertEqual(permisos_para_clave("equ"), comunes | {"equipos"})
+        self.assertEqual(permisos_para_clave("alm"), comunes | {"almacen"})
+        self.assertEqual(permisos_para_clave("ceo"), comunes | {"almacen"})
 
-    def test_todas_las_claves_configuradas_autorizan_el_acceso(self):
-        variables = {
-            "ALMACEN_VIRTUAL_PASSWORD": "primera",
-            "ALMACEN_VIRTUAL_PASSWORD_ADICIONAL": "segunda",
-            "ALMACEN_VIRTUAL_PASSWORD_TERCERA": "tercera",
-            "CEO_PASSWORD": "ceo",
-        }
-        for password in variables.values():
-            with self.subTest(password=password):
-                streamlit = self.run_login(variables, password)
-                self.assertTrue(streamlit.session_state["almacen_virtual_autorizado"])
-                streamlit.rerun.assert_called_once()
+    def test_usuario_ventas_online_accede_a_todo_menos_procesando(self):
+        permisos = permisos_para_clave("ventas")
+        self.assertNotIn("procesando", permisos)
+        self.assertTrue({"entrada", "equipos", "almacen", "ventas"} <= permisos)
 
-    def test_ceo_puede_ser_la_unica_clave_configurada(self):
-        streamlit = self.run_login({"CEO_PASSWORD": "ceo"}, "ceo")
-        self.assertTrue(streamlit.session_state["almacen_virtual_autorizado"])
+    def test_clave_incorrecta_o_vacia_no_concede_nada(self):
+        self.assertEqual(permisos_para_clave("otra"), frozenset())
+        self.assertEqual(permisos_para_clave(""), frozenset())
 
-    def test_clave_incorrecta_y_configuracion_vacia_no_autorizan(self):
-        for variables, password in (({"CEO_PASSWORD": "ceo"}, "incorrecta"), ({}, "ceo")):
-            with self.subTest(variables=variables):
-                streamlit = self.run_login(variables, password)
-                self.assertNotIn("almacen_virtual_autorizado", streamlit.session_state)
-                streamlit.error.assert_called_once()
-                streamlit.rerun.assert_not_called()
+    def test_sin_credenciales_configuradas_nadie_entra(self):
+        with patch.dict(os.environ, {}, clear=True):
+            self.assertFalse(hay_credenciales_configuradas())
+            self.assertEqual(permisos_para_clave(""), frozenset())
+
+
+class TokenSesionTest(unittest.TestCase):
+    def setUp(self):
+        patcher = patch.dict(os.environ, {"CEO_PASSWORD": "ceo"}, clear=True)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_token_valido_conserva_permisos(self):
+        token = crear_token({"entrada", "ventas"}, ahora=1000)
+        self.assertEqual(validar_token(token, ahora=2000), {"entrada", "ventas"})
+
+    def test_token_caduca(self):
+        token = crear_token({"entrada"}, ahora=1000)
+        self.assertIsNone(validar_token(token, ahora=1000 + DURACION_SESION_SEGUNDOS))
+
+    def test_token_manipulado_o_con_otra_clave_se_rechaza(self):
+        token = crear_token({"entrada"}, ahora=1000)
+        cuerpo, firma = token.rsplit(".", 1)
+        manipulado = crear_token({"procesando"}, ahora=1000).split(".")[0] + "." + firma
+        self.assertIsNone(validar_token(manipulado, ahora=2000))
+        self.assertIsNone(validar_token("basura", ahora=2000))
+        with patch.dict(os.environ, {"CEO_PASSWORD": "nueva"}, clear=True):
+            self.assertIsNone(validar_token(token, ahora=2000))
 
 
 if __name__ == "__main__":

@@ -6,6 +6,12 @@ from utils.albaranes import (
 )
 from utils.db import init_db
 from utils.limpieza_fotos import iniciar_limpieza_automatica
+from utils.login import (
+    aplicar_cookie_pendiente,
+    cerrar_sesion,
+    mostrar_login,
+    obtener_permisos,
+)
 
 init_db()
 finalizar_albaranes_vencidos()
@@ -14,15 +20,22 @@ iniciar_limpieza_automatica()
 st.set_page_config(page_title="Almacén Mator", layout="wide")
 iniciar_finalizador_automatico()
 
+permisos = obtener_permisos()
+if permisos is None:
+    mostrar_login()
+    st.stop()
+aplicar_cookie_pendiente()
+
 paginas = [
-    ("pages/01_Entrada.py", "Entrada", "📥"),
-    ("pages/02_Procesando.py", "Procesando", "⚙️"),
-    ("pages/03_Finalizados.py", "Finalizados", "✅"),
-    ("pages/04_Reportes.py", "Reportes", "📊"),
-    ("pages/05_Equipos.py", "Equipos", "🧰"),
-    ("pages/06_Ventas.py", "Ventas", "💰"),
-    ("pages/07_Almacen.py", "Almacen Virtual", "📦"),
+    ("pages/01_Entrada.py", "Entrada", "📥", "entrada"),
+    ("pages/02_Procesando.py", "Procesando", "⚙️", "procesando"),
+    ("pages/03_Finalizados.py", "Finalizados", "✅", "finalizados"),
+    ("pages/04_Reportes.py", "Reportes", "📊", "reportes"),
+    ("pages/05_Equipos.py", "Equipos", "🧰", "equipos"),
+    ("pages/06_Ventas.py", "Ventas", "💰", "ventas"),
+    ("pages/07_Almacen.py", "Almacen Virtual", "📦", "almacen"),
 ]
+paginas = [pagina for pagina in paginas if pagina[3] in permisos]
 
 
 def mostrar_inicio():
@@ -45,16 +58,21 @@ def mostrar_inicio():
             unsafe_allow_html=True,
         )
 
-        for ruta, nombre, icono in paginas:
+        for ruta, nombre, icono, _ in paginas:
             st.page_link(ruta, label=nombre, icon=icono)
 
+
+with st.sidebar:
+    if st.button("Cerrar sesión"):
+        cerrar_sesion()
+        st.rerun()
 
 pagina = st.navigation(
     [
         st.Page(mostrar_inicio, title="Inicio", icon="🏠"),
         *[
             st.Page(ruta, title=nombre, icon=icono)
-            for ruta, nombre, icono in paginas
+            for ruta, nombre, icono, _ in paginas
         ],
     ]
 )

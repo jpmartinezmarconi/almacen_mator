@@ -8,7 +8,6 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 
-from utils.auth import get_password
 from utils.branding import mostrar_logo
 from utils.db import get_conn, init_db
 
@@ -17,35 +16,7 @@ EQUIPO_COLUMNS = ["nombre", "cantidad", "numero_serie", "seccion"]
 mostrar_logo()
 init_db()
 
-if not st.session_state.get("equipos_autorizado"):
-    st.title("Equipos")
-    st.info("Introduce la contraseña para acceder a esta sección.")
-    passwords = {
-        configured_password
-        for key in ("EQUIPOS_PASSWORD", "EQUIPOS_PASSWORD_ADICIONAL")
-        if (configured_password := get_password(key)) is not None
-    }
-    password = st.text_input("Contraseña", type="password")
-    if not passwords:
-        st.error(
-            "Configura EQUIPOS_PASSWORD (y, opcionalmente, "
-            "EQUIPOS_PASSWORD_ADICIONAL) en las variables de entorno de Render."
-        )
-        st.stop()
-
-    if password:
-        if password in passwords:
-            st.session_state.equipos_autorizado = True
-            st.rerun()
-        else:
-            st.error("Contraseña incorrecta.")
-    st.stop()
-
 st.title("Equipos")
-
-if st.button("Cerrar sesión de Equipos"):
-    st.session_state.equipos_autorizado = False
-    st.rerun()
 
 if "lecturas_prologic" not in st.session_state:
     st.session_state.lecturas_prologic = []

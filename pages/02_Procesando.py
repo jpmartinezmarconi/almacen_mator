@@ -11,7 +11,6 @@ from utils.almacen import (
     obtener_ubicaciones_materiales,
     procesar_albaran,
 )
-from utils.auth import get_password
 from utils.branding import mostrar_logo
 from utils.albaranes import (
     finalizar_albaranes_vencidos,
@@ -25,16 +24,6 @@ init_db()
 finalizar_albaranes_vencidos()
 iniciar_finalizador_automatico()
 st.title("Procesando Albaranes")
-
-section_password = get_password("ALBARANES_PASSWORD")
-password = st.text_input("Contraseña", type="password")
-if section_password is None:
-    st.error("Configura ALBARANES_PASSWORD en las variables de entorno de Render.")
-    st.stop()
-
-if password != section_password:
-    st.error("Contraseña incorrecta")
-    st.stop()
 
 conn = get_conn()
 cur = conn.cursor()
