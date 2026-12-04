@@ -151,6 +151,15 @@ class ProcesarAlbaranPrioridadNaveTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "ya no"):
             cancelar_albaran(1, "Otro motivo")
 
+    def test_procesar_albaran_sin_foto(self):
+        procesar_albaran(1, "", None, "")
+
+        with conectar_db(self.db_path) as conn:
+            self.assertEqual(
+                conn.execute("SELECT estado, foto_preparacion FROM albaranes").fetchone(),
+                ("procesando", None),
+            )
+
     def test_cancelar_procesado_devuelve_solo_descuentos_y_conserva_espacios(self):
         self._guardar_stock(1, 5)
         self._guardar_stock(2, 3, espacios=0)

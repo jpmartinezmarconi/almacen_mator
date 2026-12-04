@@ -150,29 +150,28 @@ for albaran in pendientes:
         codigo = st.text_input("Escanea el código aquí (lector Zebra)", key=f"codigo_{id_}")
         st.write(f"Código leído: {codigo or numero_serie or 'Pendiente'}")
 
-        imagen = st.camera_input("O usa la cámara de la Zebra", key=f"imagen_{id_}")
+        imagen = st.camera_input("Foto de preparación (opcional)", key=f"imagen_{id_}")
 
         if st.button(f"Marcar como procesado #{id_}", key=f"procesar_{id_}"):
             if albaranes_en_proceso >= MAX_ALBARANES_PROCESANDO:
                 st.error("No puedes tener más de 20 albaranes en procesando a la vez.")
                 continue
-            if imagen is None:
-                st.error("Debes sacar una foto de la preparación antes de marcar el albarán como procesado.")
-                continue
 
-            ruta_foto = os.path.join("data", f"albaran_{id_}_preparacion.jpg")
-            ruta_foto_completa = os.path.join(os.path.dirname(os.path.dirname(__file__)), ruta_foto)
-            imagen_preparada = ImageOps.exif_transpose(Image.open(BytesIO(imagen.getvalue())))
-            if imagen_preparada.mode != "RGB":
-                imagen_preparada = imagen_preparada.convert("RGB")
-            with open(ruta_foto_completa, "wb") as archivo_foto:
-                imagen_preparada.save(
-                    archivo_foto,
-                    format="JPEG",
-                    quality=95,
-                    subsampling=0,
-                    optimize=True,
-                )
+            ruta_foto = None
+            if imagen is not None:
+                ruta_foto = os.path.join("data", f"albaran_{id_}_preparacion.jpg")
+                ruta_foto_completa = os.path.join(os.path.dirname(os.path.dirname(__file__)), ruta_foto)
+                imagen_preparada = ImageOps.exif_transpose(Image.open(BytesIO(imagen.getvalue())))
+                if imagen_preparada.mode != "RGB":
+                    imagen_preparada = imagen_preparada.convert("RGB")
+                with open(ruta_foto_completa, "wb") as archivo_foto:
+                    imagen_preparada.save(
+                        archivo_foto,
+                        format="JPEG",
+                        quality=95,
+                        subsampling=0,
+                        optimize=True,
+                    )
 
             try:
                 resultado = procesar_albaran(
