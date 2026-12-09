@@ -3,11 +3,13 @@ from datetime import date
 
 import streamlit as st
 
+from utils.auth import get_password, require_login
 from utils.branding import mostrar_logo
 from utils.db import get_conn
 from utils.reparaciones import save_upload
 
 mostrar_logo()
+require_login("reparaciones")
 st.title("Reparaciones")
 st.caption("Registra equipos, adjunta evidencias y controla su estado.")
 
@@ -35,11 +37,14 @@ with st.form("nueva_reparacion"):
 
 if guardar_proceso or guardar_finalizado:
     requiere_presupuesto = guardar_finalizado
+    presupuesto_password_configurado = get_password("PRESUPUESTO_PASSWORD")
     if not empresa.strip() or not reparacion.strip():
         st.error("Empresa y reparacion son obligatorios.")
     elif requiere_presupuesto and presupuesto_archivo is None and presupuesto_monto <= 0:
         st.error("Introduce un monto o adjunta un presupuesto.")
-    elif requiere_presupuesto and presupuesto_password != "dotr@s":
+    elif requiere_presupuesto and presupuesto_password_configurado is None:
+        st.error("La contraseña del presupuesto no está configurada.")
+    elif requiere_presupuesto and presupuesto_password != presupuesto_password_configurado:
         st.error("La contraseña del presupuesto es incorrecta.")
     else:
         estado_inicial = "finalizado" if guardar_finalizado else "en proceso"
@@ -130,7 +135,9 @@ else:
                 if st.button(f"Finalizado #{repair_id}", key=f"finish_repair_{repair_id}"):
                     if final_file is None and final_monto <= 0:
                         st.error("Para finalizar debes introducir un monto o adjuntar un presupuesto.")
-                    elif final_password != "dotr@s":
+                    elif (presupuesto_password_configurado := get_password("PRESUPUESTO_PASSWORD")) is None:
+                        st.error("La contraseña del presupuesto no está configurada.")
+                    elif final_password != presupuesto_password_configurado:
                         st.error("La contraseña del presupuesto es incorrecta.")
                     else:
                         uploaded_budget_path = save_upload(final_file, repair_id, "presupuesto")

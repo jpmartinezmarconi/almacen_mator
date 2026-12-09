@@ -3,11 +3,13 @@ from datetime import date
 
 import streamlit as st
 
+from utils.auth import get_password, require_login
 from utils.branding import mostrar_logo
 from utils.db import get_conn
 from utils.reparaciones import repair_excel, repair_zip, save_upload
 
 mostrar_logo()
+require_login("reparaciones_en_proceso")
 st.title("Reparaciones en proceso")
 
 conn = get_conn()
@@ -84,7 +86,9 @@ for record in records:
         if st.button(f"Finalizado #{repair_id}", key=f"finish_process_{repair_id}"):
             if final_file is None and final_monto <= 0:
                 st.error("Para finalizar debes introducir un monto o adjuntar un presupuesto.")
-            elif final_password != "dotr@s":
+            elif (presupuesto_password_configurado := get_password("PRESUPUESTO_PASSWORD")) is None:
+                st.error("La contraseña del presupuesto no está configurada.")
+            elif final_password != presupuesto_password_configurado:
                 st.error("La contraseña del presupuesto es incorrecta.")
             else:
                 uploaded_budget_path = save_upload(final_file, repair_id, "presupuesto")

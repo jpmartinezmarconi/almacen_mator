@@ -1,4 +1,5 @@
 import streamlit as st
+from utils.auth import require_login
 from utils.branding import mostrar_logo
 from utils.db import get_conn
 from utils.excel import generar_excel
@@ -6,6 +7,7 @@ from utils.telegram import enviar_telegram
 import datetime
 
 mostrar_logo()
+require_login("entrada")
 st.title("Albarán de Entrada")
 
 nombre = st.text_input("Nombre")

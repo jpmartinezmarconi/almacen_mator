@@ -9,6 +9,7 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 
+from utils.auth import require_login
 from utils.branding import mostrar_logo
 from utils.db import get_conn, init_db
 from utils.espacio_palets import (
@@ -18,30 +19,15 @@ from utils.espacio_palets import (
     resumir_ocupacion_por_seccion,
 )
 
-PASSWORDS_EQUIPOS = {"ju@n", "t@ny"}
 EQUIPO_COLUMNS = ["nombre", "cantidad", "numero_serie", "seccion"]
 
 st.set_page_config(page_title="Equipos - Almacén Mator", layout="wide")
 mostrar_logo()
 init_db()
 
-if not st.session_state.get("equipos_autorizado"):
-    st.title("Equipos")
-    st.info("Introduce la contraseña para acceder a esta sección.")
-    password = st.text_input("Contraseña", type="password")
-    if password:
-        if password in PASSWORDS_EQUIPOS:
-            st.session_state.equipos_autorizado = True
-            st.rerun()
-        else:
-            st.error("Contraseña incorrecta.")
-    st.stop()
+require_login("equipos")
 
 st.title("Equipos")
-
-if st.button("Cerrar sesión de Equipos"):
-    st.session_state.equipos_autorizado = False
-    st.rerun()
 
 if "lecturas_prologic" not in st.session_state:
     st.session_state.lecturas_prologic = []

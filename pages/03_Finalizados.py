@@ -2,11 +2,13 @@ import os
 from datetime import datetime
 
 import streamlit as st
+from utils.auth import require_login
 from utils.branding import mostrar_logo
 from utils.db import get_conn
 from utils.csv_storage import guardar_albaran_finalizado
 
 mostrar_logo()
+require_login("finalizados")
 st.title("Albaranes Finalizados")
 
 conn = get_conn()
@@ -151,8 +153,5 @@ else:
             )
 
         st.markdown("---")
-
-
-
 
 

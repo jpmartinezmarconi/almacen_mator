@@ -1,10 +1,12 @@
 import pandas as pd
 import streamlit as st
 
+from utils.auth import require_login
 from utils.branding import mostrar_logo
 from utils.db import get_conn
 
 mostrar_logo()
+require_login("reportes")
 st.title("Reportes - Albaranes finalizados")
 
 conn = get_conn()

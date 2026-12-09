@@ -1,11 +1,13 @@
 import streamlit as st
 from datetime import date
 
+from utils.auth import require_login
 from utils.branding import mostrar_logo
 from utils.db import get_conn
 from utils.reparaciones import repair_excel, repair_zip
 
 mostrar_logo()
+require_login("reparaciones_finalizadas")
 st.title("Reparaciones finalizadas")
 
 conn = get_conn()
