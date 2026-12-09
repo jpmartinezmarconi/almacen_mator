@@ -7,7 +7,6 @@ from utils.albaranes import (
 from utils.db import init_db
 from utils.limpieza_fotos import iniciar_limpieza_automatica
 from utils.login import (
-    aplicar_cookie_pendiente,
     cerrar_sesion,
     mostrar_login,
     obtener_permisos,
@@ -24,7 +23,6 @@ permisos = obtener_permisos()
 if permisos is None:
     mostrar_login()
     st.stop()
-aplicar_cookie_pendiente()
 
 paginas = [
     ("secciones/01_Entrada.py", "Entrada", "📥", "entrada"),

@@ -3,12 +3,9 @@ import unittest
 from unittest.mock import patch
 
 from utils.auth import (
-    DURACION_SESION_SEGUNDOS,
-    crear_token,
     get_password,
     hay_credenciales_configuradas,
     permisos_para_clave,
-    validar_token,
 )
 
 
@@ -26,28 +23,25 @@ class PasswordConfigurationTest(unittest.TestCase):
 class PermisosTest(unittest.TestCase):
     VARIABLES = {
         "ALBARANES_PASSWORD": "alb",
-        "EQUIPOS_PASSWORD": "equ",
         "ALMACEN_VIRTUAL_PASSWORD": "alm",
+        "EQUIPOS_PASSWORD": "equ",
         "CEO_PASSWORD": "ceo",
         "USUARIO_VENTAS_ONLINE": "ventas",
     }
+    TODAS = {"entrada", "finalizados", "reportes", "ventas", "procesando", "equipos", "almacen"}
 
     def setUp(self):
         patcher = patch.dict(os.environ, self.VARIABLES, clear=True)
         patcher.start()
         self.addCleanup(patcher.stop)
 
-    def test_cada_clave_concede_sus_permisos(self):
-        comunes = {"entrada", "finalizados", "reportes", "ventas"}
-        self.assertEqual(permisos_para_clave("alb"), comunes | {"procesando"})
-        self.assertEqual(permisos_para_clave("equ"), comunes | {"equipos"})
-        self.assertEqual(permisos_para_clave("alm"), comunes | {"almacen"})
-        self.assertEqual(permisos_para_clave("ceo"), comunes | {"almacen"})
+    def test_las_tres_claves_del_usuario_principal_dan_acceso_a_todo(self):
+        for clave in ("alb", "alm", "equ"):
+            self.assertEqual(permisos_para_clave(clave), self.TODAS)
 
-    def test_usuario_ventas_online_accede_a_todo_menos_procesando(self):
-        permisos = permisos_para_clave("ventas")
-        self.assertNotIn("procesando", permisos)
-        self.assertTrue({"entrada", "equipos", "almacen", "ventas"} <= permisos)
+    def test_ceo_y_ventas_online_acceden_a_todo_menos_procesando(self):
+        for clave in ("ceo", "ventas"):
+            self.assertEqual(permisos_para_clave(clave), self.TODAS - {"procesando"})
 
     def test_clave_incorrecta_o_vacia_no_concede_nada(self):
         self.assertEqual(permisos_para_clave("otra"), frozenset())
@@ -57,30 +51,6 @@ class PermisosTest(unittest.TestCase):
         with patch.dict(os.environ, {}, clear=True):
             self.assertFalse(hay_credenciales_configuradas())
             self.assertEqual(permisos_para_clave(""), frozenset())
-
-
-class TokenSesionTest(unittest.TestCase):
-    def setUp(self):
-        patcher = patch.dict(os.environ, {"CEO_PASSWORD": "ceo"}, clear=True)
-        patcher.start()
-        self.addCleanup(patcher.stop)
-
-    def test_token_valido_conserva_permisos(self):
-        token = crear_token({"entrada", "ventas"}, ahora=1000)
-        self.assertEqual(validar_token(token, ahora=2000), {"entrada", "ventas"})
-
-    def test_token_caduca(self):
-        token = crear_token({"entrada"}, ahora=1000)
-        self.assertIsNone(validar_token(token, ahora=1000 + DURACION_SESION_SEGUNDOS))
-
-    def test_token_manipulado_o_con_otra_clave_se_rechaza(self):
-        token = crear_token({"entrada"}, ahora=1000)
-        cuerpo, firma = token.rsplit(".", 1)
-        manipulado = crear_token({"procesando"}, ahora=1000).split(".")[0] + "." + firma
-        self.assertIsNone(validar_token(manipulado, ahora=2000))
-        self.assertIsNone(validar_token("basura", ahora=2000))
-        with patch.dict(os.environ, {"CEO_PASSWORD": "nueva"}, clear=True):
-            self.assertIsNone(validar_token(token, ahora=2000))
 
 
 if __name__ == "__main__":

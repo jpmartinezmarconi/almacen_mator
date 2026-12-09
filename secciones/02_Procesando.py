@@ -150,7 +150,27 @@ for albaran in pendientes:
         codigo = st.text_input("Escanea el código aquí (lector Zebra)", key=f"codigo_{id_}")
         st.write(f"Código leído: {codigo or numero_serie or 'Pendiente'}")
 
-        imagen = st.camera_input("Foto de preparación (opcional)", key=f"imagen_{id_}")
+        foto_key = f"foto_bytes_{id_}"
+        camara_key = f"camara_activa_{id_}"
+        if foto_key in st.session_state:
+            st.image(st.session_state[foto_key], caption="Foto de preparación", width=240)
+            if st.button("Borrar foto y hacer otra", key=f"borrar_foto_{id_}"):
+                del st.session_state[foto_key]
+                st.session_state[camara_key] = True
+                st.rerun()
+        elif st.session_state.get(camara_key):
+            imagen = st.camera_input("Foto de preparación", key=f"imagen_{id_}")
+            if imagen is not None:
+                st.session_state[foto_key] = imagen.getvalue()
+                st.session_state[camara_key] = False
+                st.rerun()
+            if st.button("Cancelar cámara", key=f"cancelar_camara_{id_}"):
+                st.session_state[camara_key] = False
+                st.rerun()
+        elif st.button("Activar cámara (foto opcional)", key=f"activar_camara_{id_}"):
+            st.session_state[camara_key] = True
+            st.rerun()
+        imagen_bytes = st.session_state.get(foto_key)
 
         if st.button(f"Marcar como procesado #{id_}", key=f"procesar_{id_}"):
             if albaranes_en_proceso >= MAX_ALBARANES_PROCESANDO:
@@ -158,10 +178,10 @@ for albaran in pendientes:
                 continue
 
             ruta_foto = None
-            if imagen is not None:
+            if imagen_bytes is not None:
                 ruta_foto = os.path.join("data", f"albaran_{id_}_preparacion.jpg")
                 ruta_foto_completa = os.path.join(os.path.dirname(os.path.dirname(__file__)), ruta_foto)
-                imagen_preparada = ImageOps.exif_transpose(Image.open(BytesIO(imagen.getvalue())))
+                imagen_preparada = ImageOps.exif_transpose(Image.open(BytesIO(imagen_bytes)))
                 if imagen_preparada.mode != "RGB":
                     imagen_preparada = imagen_preparada.convert("RGB")
                 with open(ruta_foto_completa, "wb") as archivo_foto:
