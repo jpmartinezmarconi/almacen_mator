@@ -266,7 +266,7 @@ with pestanas[0]:
             ruta_mapa,
             secciones,
             ubicaciones_por_seccion,
-            listar_stock_ubicaciones(almacen_id),
+            listar_stock_ubicaciones(almacen_id, incluir_id=True),
             sin_sitio=listar_sin_sitio(almacen_id),
             interactivo=True,
         )

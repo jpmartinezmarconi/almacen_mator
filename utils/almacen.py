@@ -114,13 +114,14 @@ def obtener_detalle_ubicacion(ubicacion_id):
         conn.close()
 
 
-def listar_stock_ubicaciones(almacen_id):
+def listar_stock_ubicaciones(almacen_id, incluir_id=False):
     conn = get_conn()
     try:
         return conn.execute(
             "SELECT u.id, u.codigo, sec.nombre, s.material, s.codigo_material, s.palets, "
-            "s.unidades_por_palet, s.unidades_sueltas, s.espacios_por_palet, s.id "
-            "FROM almacen_stock s "
+            "s.unidades_por_palet, s.unidades_sueltas, s.espacios_por_palet"
+            + (", s.id " if incluir_id else " ")
+            + "FROM almacen_stock s "
             "JOIN almacen_ubicaciones u ON u.id=s.ubicacion_id "
             "JOIN almacen_secciones sec ON sec.id=u.seccion_id "
             "WHERE sec.almacen_id=? AND sec.activa=1 AND u.activa=1 "
