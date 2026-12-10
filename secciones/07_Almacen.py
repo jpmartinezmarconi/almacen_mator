@@ -15,15 +15,18 @@ from utils.almacen import (
     guardar_seccion,
     listar_almacenes,
     listar_secciones,
+    listar_sin_sitio,
     listar_stock_ubicaciones,
     listar_ubicaciones_por_secciones,
     migrar_ubicaciones_estanteria,
+    mover_stock,
     obtener_detalle_ubicacion,
     obtener_movimientos,
     registrar_movimiento,
     SECCIONES_SPOTCOOLER,
     resumen_almacen,
     transferir_material,
+    ubicar_sin_sitio,
 )
 from utils.branding import mostrar_logo
 from utils.db import init_db
@@ -33,6 +36,15 @@ from utils.inventario_exportacion import (
     preparar_inventario,
 )
 from utils.mapa_almacen import crear_html_mapa
+
+mapa_dnd = components.declare_component(
+    "mapa_dnd",
+    path=os.path.join(
+        os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+        "components",
+        "mapa_dnd",
+    ),
+)
 
 
 mostrar_logo()
@@ -255,16 +267,37 @@ with pestanas[0]:
             secciones,
             ubicaciones_por_seccion,
             listar_stock_ubicaciones(almacen_id),
+            sin_sitio=listar_sin_sitio(almacen_id),
+            interactivo=True,
         )
         st.caption(
-            "Haz clic en una ubicacion del plano para abrir su contenido. "
-            "Las plazas ocupadas se rellenan con el color de su seccion; las libres quedan blancas."
+            "Arrastra un material de la lista inferior hasta una ubicacion del plano para moverlo, "
+            "o sueltalo en la zona 'Sin sitio' para dejarlo sin ubicacion mientras decides donde ponerlo. "
+            "Haz clic en una ubicacion del plano para abrir su contenido."
         )
-        components.html(
-            mapa_html,
-            height=max(700, min(1600, 360 + 45 * len(secciones))),
-            scrolling=True,
-        )
+        accion = mapa_dnd(html=mapa_html, alto=860, key="mapa_dnd", default=None)
+        if accion and accion.get("nonce") != st.session_state.get("mapa_dnd_ultimo"):
+            st.session_state["mapa_dnd_ultimo"] = accion.get("nonce")
+            destinos = (
+                []
+                if accion["destino"] == "sin_sitio"
+                else [int(valor) for valor in str(accion["destino"]).split(",") if valor]
+            )
+            try:
+                if accion["origen"] == "stock":
+                    lugar = mover_stock(int(accion["id"]), destinos, almacen_id)
+                else:
+                    lugar = ubicar_sin_sitio(int(accion["id"]), destinos, almacen_id)
+                st.session_state["mapa_dnd_mensaje"] = (
+                    "success",
+                    f"Material movido a {lugar}." if lugar else "Material dejado sin sitio.",
+                )
+            except ValueError as error:
+                st.session_state["mapa_dnd_mensaje"] = ("error", str(error))
+            st.rerun()
+        mensaje_mapa = st.session_state.pop("mapa_dnd_mensaje", None)
+        if mensaje_mapa:
+            getattr(st, mensaje_mapa[0])(mensaje_mapa[1])
         if secciones_sin_mapa:
             st.warning(
                 "Estas secciones no tienen una ubicacion equivalente en el plano y no aparecen "

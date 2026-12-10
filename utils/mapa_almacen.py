@@ -244,7 +244,14 @@ def _id_html(valor):
     return "detail-" + re.sub(r"[^a-z0-9]+", "-", _normalizar(valor).lower()).strip("-")
 
 
-def crear_html_mapa(ruta_excel, secciones, ubicaciones_por_seccion, stock):
+def crear_html_mapa(
+    ruta_excel,
+    secciones,
+    ubicaciones_por_seccion,
+    stock,
+    sin_sitio=(),
+    interactivo=False,
+):
     ws = load_workbook(ruta_excel, data_only=True).active
     escala, margen, cabecera = 2, 56, 176
 
@@ -317,6 +324,7 @@ def crear_html_mapa(ruta_excel, secciones, ubicaciones_por_seccion, stock):
             _marcador_codigo, nivel_codigo = _nivel_estanteria(codigo)
             dato["ubicaciones"].append(
                 {
+                    "id": ubicacion[0],
                     "codigo": codigo,
                     "nivel": nivel_seccion or nivel_codigo,
                     "capacidad": capacidad,
@@ -494,8 +502,16 @@ def crear_html_mapa(ruta_excel, secciones, ubicaciones_por_seccion, stock):
                 else title
             )
             etiqueta_title = f'<title>{title_slot}</title>'
+            atributos_destino = ""
+            if interactivo:
+                ids_destino = (
+                    [ubicacion_slot["id"]]
+                    if ubicacion_slot is not None
+                    else [u["id"] for u in dato["ubicaciones"]]
+                )
+                atributos_destino = f' data-dest="{",".join(map(str, ids_destino))}"'
             svg.append(
-                f'<a href="#{destino_detalle}" aria-label="{title_slot}">{etiqueta_title}'
+                f'<a href="#{destino_detalle}" aria-label="{title_slot}"{atributos_destino}>{etiqueta_title}'
                 f'<rect class="slot" x="{bx1:.2f}" y="{by1:.2f}" width="{bw:.2f}" '
                 f'height="{bh:.2f}" rx="2" fill="#ffffff" stroke="{color}" stroke-width="2"/>'
             )
@@ -663,8 +679,13 @@ def crear_html_mapa(ruta_excel, secciones, ubicaciones_por_seccion, stock):
                     sueltas = int(material[7] or 0)
                     unidades = palets * unidades_por_palet + sueltas
                     sku = f" ({codigo_material})" if codigo_material else ""
+                    arrastre = (
+                        f' draggable="true" data-stock-id="{material[9]}" class="arrastrable"'
+                        if interactivo and len(material) > 9
+                        else ""
+                    )
                     detalles.append(
-                        f"<li>{nombre_material}{sku}: {palets} palets, "
+                        f"<li{arrastre}>{nombre_material}{sku}: {palets} palets, "
                         f"{sueltas} unidades sueltas ({unidades} unidades totales)</li>"
                     )
                 detalles.append("</ul>")
@@ -675,15 +696,50 @@ def crear_html_mapa(ruta_excel, secciones, ubicaciones_por_seccion, stock):
         detalles.append("</details>")
     detalles.append("</section>")
 
-    return (
-        '<!doctype html><html><head><meta charset="utf-8"><style>'
+    estilo = (
         'body{font-family:Arial,sans-serif;margin:0;color:#17212b}'
         'svg{display:block;width:100%;height:auto}'
         '.details{padding:12px 4px}.details h3{margin:0 0 10px}'
         'details{border:1px solid #cbd5e1;border-radius:6px;padding:8px 10px;margin:6px 0}'
         'summary{cursor:pointer;font-weight:600}.details p{margin:8px 0}'
         'details ul{margin:5px 0 8px;padding-left:24px}'
-        '</style></head><body>'
+        '.arrastrable{cursor:grab;background:#eef6ff;border-radius:4px;padding:2px 6px;margin:2px 0}'
+        '.arrastrable.arrastrando{opacity:.4}'
+        '.sin-sitio{position:sticky;top:0;z-index:5;background:#fff8e1;border:2px dashed #f59e0b;'
+        'border-radius:8px;padding:8px 12px;margin:6px 4px}'
+        '.sin-sitio.sobre,svg a.sobre rect.slot{outline:4px solid #16a34a;stroke:#16a34a}'
+        '.sin-sitio.sobre{background:#dcfce7}.sin-sitio ul{margin:4px 0;padding-left:0;list-style:none}'
+        '.sin-sitio li{display:inline-block;margin:2px 6px 2px 0}'
+        '.estado{font-weight:600;margin-left:8px}'
+    )
+    if interactivo:
+        chips = "".join(
+            f'<li class="arrastrable" draggable="true" data-sin-sitio-id="{fila[0]}">'
+            f"{html.escape(str(fila[1]))}"
+            + (f" ({html.escape(str(fila[2]))})" if fila[2] else "")
+            + f": {int(fila[3])} palets, {int(fila[5])} sueltas</li>"
+            for fila in sin_sitio
+        )
+        zona = (
+            '<div class="sin-sitio" id="zona-sin-sitio" data-sin-sitio-drop="1">'
+            "<strong>Sin sitio</strong> - suelta aqui un material para quitarlo de su "
+            "ubicacion; arrastralo despues a una ubicacion del plano."
+            '<span class="estado" id="estado-arrastre"></span>'
+            + (f"<ul>{chips}</ul>" if chips else "<div>No hay material pendiente de ubicar.</div>")
+            + "</div>"
+        )
+        return (
+            f"<style>{estilo}"
+            ".details{position:sticky;bottom:0;background:#fff;max-height:34vh;"
+            "overflow:auto;border-top:3px solid #94a3b8;z-index:5}</style>"
+            + zona + "".join(svg) + "".join(detalles),
+            secciones_sin_mapa,
+        )
+
+    return (
+        '<!doctype html><html><head><meta charset="utf-8"><style>'
+        + estilo
+        + '</style></head><body>'
         + "".join(svg)
         + "".join(detalles)
         + '<script>document.querySelectorAll(\'svg a[href^="#detail-"]\').forEach('

@@ -119,7 +119,7 @@ def listar_stock_ubicaciones(almacen_id):
     try:
         return conn.execute(
             "SELECT u.id, u.codigo, sec.nombre, s.material, s.codigo_material, s.palets, "
-            "s.unidades_por_palet, s.unidades_sueltas, s.espacios_por_palet "
+            "s.unidades_por_palet, s.unidades_sueltas, s.espacios_por_palet, s.id "
             "FROM almacen_stock s "
             "JOIN almacen_ubicaciones u ON u.id=s.ubicacion_id "
             "JOIN almacen_secciones sec ON sec.id=u.seccion_id "
@@ -127,6 +127,172 @@ def listar_stock_ubicaciones(almacen_id):
             "ORDER BY sec.nombre, u.codigo, s.material",
             (almacen_id,),
         ).fetchall()
+    finally:
+        conn.close()
+
+
+def listar_sin_sitio(almacen_id):
+    conn = get_conn()
+    try:
+        return conn.execute(
+            "SELECT id, material, codigo_material, palets, unidades_por_palet, "
+            "unidades_sueltas, espacios_por_palet, origen FROM almacen_sin_sitio "
+            "WHERE almacen_id=? ORDER BY actualizado, id",
+            (almacen_id,),
+        ).fetchall()
+    finally:
+        conn.close()
+
+
+def _registrar_movimiento_interno(conn, tipo, ubicacion_id, material, codigo, palets, upp, sueltas, nota):
+    conn.execute(
+        "INSERT INTO almacen_movimientos "
+        "(fecha, tipo, ubicacion_id, material, codigo_material, palets, "
+        "unidades_por_palet, unidades_sueltas, referencia) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (ahora(), tipo, ubicacion_id, material, codigo, palets, upp, sueltas, nota),
+    )
+
+
+def _colocar_en_ubicaciones(conn, almacen_id, material, codigo, palets, upp, sueltas, espacios, destinos, excluir_id=None):
+    """Guarda el material en el primer destino candidato con hueco; devuelve (id, codigo)."""
+    motivo = "Ninguna de las ubicaciones de destino esta disponible."
+    ocupacion_nueva = _espacios_ocupados(palets, upp, sueltas, espacios)
+    for destino_id in destinos:
+        if destino_id == excluir_id:
+            continue
+        ubicacion = conn.execute(
+            "SELECT u.id, u.codigo, u.capacidad_palets FROM almacen_ubicaciones u "
+            "JOIN almacen_secciones sec ON sec.id=u.seccion_id "
+            "WHERE u.id=? AND u.activa=1 AND sec.activa=1 AND sec.almacen_id=?",
+            (destino_id, almacen_id),
+        ).fetchone()
+        if not ubicacion:
+            continue
+        existente = conn.execute(
+            "SELECT id, palets, unidades_por_palet, unidades_sueltas, espacios_por_palet "
+            "FROM almacen_stock WHERE ubicacion_id=? AND material=? AND codigo_material=?",
+            (destino_id, material, codigo),
+        ).fetchone()
+        if existente and (existente[2] != upp or existente[4] != espacios):
+            motivo = (
+                f"{ubicacion[1]} ya tiene este material con otras unidades o espacios por palet."
+            )
+            continue
+        ocupacion = conn.execute(
+            f"SELECT COALESCE(SUM({OCUPACION_POR_STOCK_SQL.format(alias='s')}), 0) "
+            "FROM almacen_stock s WHERE s.ubicacion_id=?",
+            (destino_id,),
+        ).fetchone()[0]
+        if existente:
+            unidades = (existente[1] + palets) * upp + existente[3] + sueltas
+            nuevos_palets, nuevas_sueltas = divmod(unidades, upp)
+            proyectada = (
+                ocupacion
+                - _espacios_ocupados(existente[1], upp, existente[3], espacios)
+                + _espacios_ocupados(nuevos_palets, upp, nuevas_sueltas, espacios)
+            )
+        else:
+            proyectada = ocupacion + ocupacion_nueva
+        if proyectada > ubicacion[2]:
+            motivo = f"La ubicacion {ubicacion[1]} no tiene capacidad suficiente."
+            continue
+        if existente:
+            conn.execute(
+                "UPDATE almacen_stock SET palets=?, unidades_sueltas=?, actualizado=? WHERE id=?",
+                (nuevos_palets, nuevas_sueltas, ahora(), existente[0]),
+            )
+        else:
+            conn.execute(
+                "INSERT INTO almacen_stock "
+                "(ubicacion_id, material, codigo_material, palets, unidades_por_palet, "
+                "unidades_sueltas, espacios_por_palet, actualizado) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (destino_id, material, codigo, palets, upp, sueltas, espacios, ahora()),
+            )
+        return ubicacion[0], ubicacion[1]
+    raise ValueError(motivo)
+
+
+def mover_stock(stock_id, destinos, almacen_id):
+    """Mueve todo el material de una fila de stock a otra ubicacion de la misma nave."""
+    destinos = [int(destino) for destino in destinos]
+    conn = get_conn()
+    try:
+        fila = conn.execute(
+            "SELECT s.id, s.ubicacion_id, s.material, s.codigo_material, s.palets, "
+            "s.unidades_por_palet, s.unidades_sueltas, s.espacios_por_palet, u.codigo "
+            "FROM almacen_stock s JOIN almacen_ubicaciones u ON u.id=s.ubicacion_id "
+            "JOIN almacen_secciones sec ON sec.id=u.seccion_id "
+            "WHERE s.id=? AND sec.almacen_id=?",
+            (stock_id, almacen_id),
+        ).fetchone()
+        if not fila:
+            raise ValueError("El material ya no esta en esa ubicacion.")
+        if destinos and all(destino == fila[1] for destino in destinos):
+            raise ValueError("El material ya esta en esa ubicacion.")
+        conn.execute("DELETE FROM almacen_stock WHERE id=?", (fila[0],))
+        if destinos:
+            destino_id, codigo_destino = _colocar_en_ubicaciones(
+                conn, almacen_id, fila[2], fila[3], fila[4], fila[5], fila[6],
+                fila[7], destinos, excluir_id=fila[1],
+            )
+            _registrar_movimiento_interno(
+                conn, "traslado_salida", fila[1], fila[2], fila[3], fila[4], fila[5],
+                fila[6], f"Arrastrado a {codigo_destino}",
+            )
+            _registrar_movimiento_interno(
+                conn, "traslado_entrada", destino_id, fila[2], fila[3], fila[4], fila[5],
+                fila[6], f"Arrastrado desde {fila[8]}",
+            )
+            resultado = codigo_destino
+        else:
+            conn.execute(
+                "INSERT INTO almacen_sin_sitio "
+                "(almacen_id, material, codigo_material, palets, unidades_por_palet, "
+                "unidades_sueltas, espacios_por_palet, origen, actualizado) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (almacen_id, fila[2], fila[3], fila[4], fila[5], fila[6], fila[7], fila[8], ahora()),
+            )
+            _registrar_movimiento_interno(
+                conn, "traslado_salida", fila[1], fila[2], fila[3], fila[4], fila[5],
+                fila[6], "Dejado sin sitio",
+            )
+            resultado = None
+        conn.commit()
+        return resultado
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def ubicar_sin_sitio(sin_sitio_id, destinos, almacen_id):
+    destinos = [int(destino) for destino in destinos]
+    conn = get_conn()
+    try:
+        fila = conn.execute(
+            "SELECT id, material, codigo_material, palets, unidades_por_palet, "
+            "unidades_sueltas, espacios_por_palet, origen FROM almacen_sin_sitio "
+            "WHERE id=? AND almacen_id=?",
+            (sin_sitio_id, almacen_id),
+        ).fetchone()
+        if not fila:
+            raise ValueError("Ese material ya no esta pendiente de ubicar.")
+        destino_id, codigo_destino = _colocar_en_ubicaciones(
+            conn, almacen_id, fila[1], fila[2], fila[3], fila[4], fila[5], fila[6], destinos
+        )
+        conn.execute("DELETE FROM almacen_sin_sitio WHERE id=?", (fila[0],))
+        _registrar_movimiento_interno(
+            conn, "traslado_entrada", destino_id, fila[1], fila[2], fila[3], fila[4],
+            fila[5], "Ubicado desde sin sitio" + (f" (antes {fila[7]})" if fila[7] else ""),
+        )
+        conn.commit()
+        return codigo_destino
+    except Exception:
+        conn.rollback()
+        raise
     finally:
         conn.close()
 
@@ -1243,6 +1409,46 @@ def obtener_ubicaciones_materiales(materiales):
                     "espacios_por_palet": fila[8],
                 }
             )
+    return resultado
+
+
+def obtener_sin_sitio_materiales(materiales):
+    """Material pendiente de ubicar que coincide con cada pedido (no es descontable)."""
+    pedidos = [
+        material if isinstance(material, dict) else {"material": material}
+        for material in materiales
+    ]
+    claves = {
+        clave_material_pedido(pedido)
+        for pedido in pedidos
+        if pedido["material"].strip()
+    }
+    resultado = {clave: [] for clave in claves}
+    if not claves:
+        return resultado
+    conn = get_conn()
+    try:
+        filas = conn.execute(
+            "SELECT s.material, s.codigo_material, a.nombre, s.palets, "
+            "s.unidades_por_palet, s.unidades_sueltas, s.origen "
+            "FROM almacen_sin_sitio s JOIN almacenes a ON a.id=s.almacen_id "
+            "ORDER BY a.id, s.id"
+        ).fetchall()
+    finally:
+        conn.close()
+    for fila in filas:
+        material = _normalizar_material(fila[0])
+        codigo = _normalizar_material(fila[1] or "")
+        for clave in claves:
+            if clave[0] == material and (not clave[1] or clave[1] == codigo):
+                resultado[clave].append(
+                    {
+                        "material": fila[0],
+                        "nave": fila[2],
+                        "unidades": fila[3] * fila[4] + fila[5],
+                        "origen": fila[6],
+                    }
+                )
     return resultado
 
 

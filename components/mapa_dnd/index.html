@@ -1,0 +1,113 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>html,body{margin:0;font-family:Arial,sans-serif;color:#17212b}</style>
+</head>
+<body>
+<div id="raiz"></div>
+<script>
+var raiz = document.getElementById("raiz");
+var ultimoHtml = null;
+var arrastrado = null;
+
+function enviar(tipo, datos) {
+  window.parent.postMessage(
+    Object.assign({isStreamlitMessage: true, type: tipo}, datos), "*");
+}
+
+function estado(texto) {
+  var el = document.getElementById("estado-arrastre");
+  if (el) { el.textContent = texto || ""; }
+}
+
+window.addEventListener("message", function (evento) {
+  if (!evento.data || evento.data.type !== "streamlit:render") { return; }
+  var args = evento.data.args || {};
+  if (args.html !== ultimoHtml) {
+    ultimoHtml = args.html;
+    raiz.innerHTML = args.html;
+  }
+  enviar("streamlit:setFrameHeight", {height: args.alto || 820});
+});
+
+function destinoDe(objetivo) {
+  return objetivo.closest ? objetivo.closest("[data-dest],[data-sin-sitio-drop]") : null;
+}
+
+function limpiarResaltado() {
+  document.querySelectorAll(".sobre").forEach(function (el) {
+    el.classList.remove("sobre");
+  });
+}
+
+document.addEventListener("dragstart", function (evento) {
+  var origen = evento.target.closest ? evento.target.closest(".arrastrable") : null;
+  if (!origen) { return; }
+  arrastrado = {
+    stock: origen.getAttribute("data-stock-id"),
+    sinSitio: origen.getAttribute("data-sin-sitio-id"),
+  };
+  origen.classList.add("arrastrando");
+  evento.dataTransfer.effectAllowed = "move";
+  evento.dataTransfer.setData("text/plain", origen.textContent);
+});
+
+document.addEventListener("dragend", function (evento) {
+  arrastrado = null;
+  limpiarResaltado();
+  document.querySelectorAll(".arrastrando").forEach(function (el) {
+    el.classList.remove("arrastrando");
+  });
+});
+
+document.addEventListener("dragover", function (evento) {
+  if (!arrastrado) { return; }
+  var destino = destinoDe(evento.target);
+  if (!destino) { return; }
+  evento.preventDefault();
+  evento.dataTransfer.dropEffect = "move";
+  limpiarResaltado();
+  destino.classList.add("sobre");
+});
+
+document.addEventListener("drop", function (evento) {
+  if (!arrastrado) { return; }
+  var destino = destinoDe(evento.target);
+  if (!destino) { return; }
+  evento.preventDefault();
+  var accion = {
+    id: arrastrado.stock || arrastrado.sinSitio,
+    origen: arrastrado.stock ? "stock" : "sin_sitio",
+    destino: destino.hasAttribute("data-sin-sitio-drop")
+      ? "sin_sitio"
+      : destino.getAttribute("data-dest"),
+    nonce: String(Date.now()) + Math.random(),
+  };
+  limpiarResaltado();
+  if (accion.origen === "sin_sitio" && accion.destino === "sin_sitio") {
+    arrastrado = null;
+    return;
+  }
+  estado("Moviendo...");
+  arrastrado = null;
+  enviar("streamlit:setComponentValue", {value: accion, dataType: "json"});
+});
+
+document.addEventListener("click", function (evento) {
+  var enlace = evento.target.closest ? evento.target.closest('svg a[href^="#detail-"]') : null;
+  if (!enlace) { return; }
+  evento.preventDefault();
+  var detalle = document.querySelector(enlace.getAttribute("href"));
+  if (detalle) {
+    detalle.open = true;
+    var padre = detalle.parentElement.closest("details");
+    if (padre) { padre.open = true; }
+    detalle.scrollIntoView({block: "nearest"});
+  }
+});
+
+enviar("streamlit:componentReady", {apiVersion: 1});
+</script>
+</body>
+</html>

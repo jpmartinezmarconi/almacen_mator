@@ -8,6 +8,7 @@ from utils.almacen import (
     cancelar_albaran,
     clave_material_pedido,
     obtener_consumos_albaran,
+    obtener_sin_sitio_materiales,
     obtener_ubicaciones_materiales,
     procesar_albaran,
 )
@@ -112,9 +113,16 @@ for albaran in pendientes:
         stock_por_material = obtener_ubicaciones_materiales(
             pedidos
         )
+        sin_sitio_por_material = obtener_sin_sitio_materiales(pedidos)
         st.subheader("Ubicaciones para preparar el pedido")
         for pedido in pedidos:
             clave = clave_material_pedido(pedido)
+            for fila in sin_sitio_por_material.get(clave, []):
+                st.warning(
+                    f"{pedido['material']}: {fila['unidades']} unidades de {fila['nave']} "
+                    "estan SIN SITIO (pendientes de ubicar en el Almacen Virtual); "
+                    "no se descuentan hasta ubicarlas."
+                )
             ubicaciones = stock_por_material.get(clave, [])
             disponible = sum(fila["unidades_disponibles"] for fila in ubicaciones)
             nombre_visible = pedido["material"]
