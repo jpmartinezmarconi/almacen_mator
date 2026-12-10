@@ -267,6 +267,9 @@ with pestanas[0]:
             "o sueltalo en la zona 'Sin sitio' para dejarlo sin ubicacion mientras decides donde ponerlo. "
             "Haz clic en una ubicacion del plano para abrir su contenido."
         )
+        mensaje_mapa = st.session_state.pop("mapa_dnd_mensaje", None)
+        if mensaje_mapa:
+            getattr(st, mensaje_mapa[0])(mensaje_mapa[1])
         accion = mapa_dnd(html=mapa_html, alto=860, key="mapa_dnd", default=None)
         if accion and accion.get("nonce") != st.session_state.get("mapa_dnd_ultimo"):
             st.session_state["mapa_dnd_ultimo"] = accion.get("nonce")
@@ -276,6 +279,8 @@ with pestanas[0]:
                 else [int(valor) for valor in str(accion["destino"]).split(",") if valor]
             )
             try:
+                if accion["destino"] != "sin_sitio" and not destinos:
+                    raise ValueError("Esa zona del plano no tiene ubicaciones activas.")
                 if accion["origen"] == "stock":
                     lugar = mover_stock(int(accion["id"]), destinos, almacen_id)
                 else:
@@ -287,9 +292,49 @@ with pestanas[0]:
             except ValueError as error:
                 st.session_state["mapa_dnd_mensaje"] = ("error", str(error))
             st.rerun()
-        mensaje_mapa = st.session_state.pop("mapa_dnd_mensaje", None)
-        if mensaje_mapa:
-            getattr(st, mensaje_mapa[0])(mensaje_mapa[1])
+
+        pendientes = listar_sin_sitio(almacen_id)
+        if pendientes:
+            with st.expander(f"Colocar material sin sitio ({len(pendientes)})", expanded=True):
+                opciones_ubicacion = [
+                    (ubicacion[0], ubicacion[1], float(ubicacion[9] or 0), ubicacion[4])
+                    for seccion in secciones
+                    for ubicacion in ubicaciones_por_seccion.get(seccion[0], [])
+                ]
+                opciones_ubicacion.sort(key=lambda opcion: (opcion[2] > 0, opcion[1]))
+                indice_pendiente = st.selectbox(
+                    "Material pendiente",
+                    options=range(len(pendientes)),
+                    format_func=lambda i: (
+                        f"{pendientes[i][1]}"
+                        + (f" ({pendientes[i][2]})" if pendientes[i][2] else "")
+                        + f" - {pendientes[i][3]} palets, {pendientes[i][5]} sueltas"
+                    ),
+                    key="sin_sitio_pendiente",
+                )
+                destino_manual = st.selectbox(
+                    "Ubicacion destino (las vacias aparecen primero)",
+                    options=[opcion[0] for opcion in opciones_ubicacion],
+                    format_func=lambda ubicacion_id: next(
+                        f"{opcion[1]} - {'vacia' if opcion[2] == 0 else 'ocupada'} "
+                        f"({opcion[2]:g}/{opcion[3]})"
+                        for opcion in opciones_ubicacion
+                        if opcion[0] == ubicacion_id
+                    ),
+                    key="sin_sitio_destino",
+                ) if opciones_ubicacion else None
+                if st.button("Colocar en la ubicacion elegida", disabled=destino_manual is None):
+                    try:
+                        lugar = ubicar_sin_sitio(
+                            pendientes[indice_pendiente][0], [destino_manual], almacen_id
+                        )
+                        st.session_state["mapa_dnd_mensaje"] = (
+                            "success",
+                            f"Material colocado en {lugar}.",
+                        )
+                        st.rerun()
+                    except ValueError as error:
+                        st.error(str(error))
         if secciones_sin_mapa:
             st.warning(
                 "Estas secciones no tienen una ubicacion equivalente en el plano y no aparecen "

@@ -61,6 +61,10 @@ document.addEventListener("dragend", function (evento) {
   });
 });
 
+document.addEventListener("dragenter", function (evento) {
+  if (arrastrado && destinoDe(evento.target)) { evento.preventDefault(); }
+});
+
 document.addEventListener("dragover", function (evento) {
   if (!arrastrado) { return; }
   var destino = destinoDe(evento.target);
