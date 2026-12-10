@@ -36,15 +36,7 @@ from utils.inventario_exportacion import (
     preparar_inventario,
 )
 from utils.mapa_almacen import crear_html_mapa
-
-mapa_dnd = components.declare_component(
-    "mapa_dnd",
-    path=os.path.join(
-        os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-        "components",
-        "mapa_dnd",
-    ),
-)
+from utils.mapa_dnd import mapa_dnd
 
 
 mostrar_logo()
