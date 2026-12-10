@@ -269,6 +269,47 @@ def mover_stock(stock_id, destinos, almacen_id):
         conn.close()
 
 
+def corregir_sin_sitio(sin_sitio_id, almacen_id, palets, unidades_por_palet, unidades_sueltas, espacios_por_palet):
+    palets = int(palets)
+    unidades_por_palet = int(unidades_por_palet)
+    unidades_sueltas = int(unidades_sueltas)
+    espacios_por_palet = int(espacios_por_palet)
+    if palets < 0 or unidades_sueltas < 0 or unidades_por_palet < 1 or espacios_por_palet < 0:
+        raise ValueError(
+            "Las cantidades no pueden ser negativas y las unidades por palet deben ser al menos 1."
+        )
+    conn = get_conn()
+    try:
+        if palets == 0 and unidades_sueltas == 0:
+            cursor = conn.execute(
+                "DELETE FROM almacen_sin_sitio WHERE id=? AND almacen_id=?",
+                (sin_sitio_id, almacen_id),
+            )
+        else:
+            cursor = conn.execute(
+                "UPDATE almacen_sin_sitio SET palets=?, unidades_por_palet=?, "
+                "unidades_sueltas=?, espacios_por_palet=?, actualizado=? "
+                "WHERE id=? AND almacen_id=?",
+                (
+                    palets,
+                    unidades_por_palet,
+                    unidades_sueltas,
+                    espacios_por_palet,
+                    ahora(),
+                    sin_sitio_id,
+                    almacen_id,
+                ),
+            )
+        if cursor.rowcount != 1:
+            raise ValueError("Ese material ya no esta pendiente de ubicar.")
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
 def ubicar_sin_sitio(sin_sitio_id, destinos, almacen_id):
     destinos = [int(destino) for destino in destinos]
     conn = get_conn()

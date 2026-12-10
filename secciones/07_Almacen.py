@@ -10,6 +10,7 @@ import streamlit.components.v1 as components
 from utils.almacen import (
     ajustar_stock,
     buscar_stock_materiales,
+    corregir_sin_sitio,
     demanda_albaranes,
     desactivar_secciones,
     guardar_seccion,
@@ -312,6 +313,37 @@ with pestanas[0]:
                     ),
                     key="sin_sitio_pendiente",
                 )
+                pendiente = pendientes[indice_pendiente]
+                with st.form(f"corregir_sin_sitio_{pendiente[0]}"):
+                    st.caption("Corregir existencias antes de colocarlo (0 palets y 0 sueltas lo elimina).")
+                    c1, c2, c3, c4 = st.columns(4)
+                    nuevos_palets = c1.number_input("Palets", min_value=0, step=1, value=int(pendiente[3]))
+                    nuevas_upp = c2.number_input(
+                        "Unidades por palet", min_value=1, step=1, value=int(pendiente[4])
+                    )
+                    nuevas_sueltas = c3.number_input(
+                        "Unidades sueltas", min_value=0, step=1, value=int(pendiente[5])
+                    )
+                    nuevos_espacios = c4.number_input(
+                        "Espacios por palet", min_value=0, step=1, value=int(pendiente[6])
+                    )
+                    if st.form_submit_button("Guardar correccion"):
+                        try:
+                            corregir_sin_sitio(
+                                pendiente[0],
+                                almacen_id,
+                                nuevos_palets,
+                                nuevas_upp,
+                                nuevas_sueltas,
+                                nuevos_espacios,
+                            )
+                            st.session_state["mapa_dnd_mensaje"] = (
+                                "success",
+                                "Existencias del material sin sitio corregidas.",
+                            )
+                            st.rerun()
+                        except ValueError as error:
+                            st.error(str(error))
                 destino_manual = st.selectbox(
                     "Ubicacion destino (las vacias aparecen primero)",
                     options=[opcion[0] for opcion in opciones_ubicacion],

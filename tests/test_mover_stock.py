@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 from utils.almacen import (
     clave_material_pedido,
+    corregir_sin_sitio,
     listar_sin_sitio,
     mover_stock,
     obtener_sin_sitio_materiales,
@@ -72,6 +73,22 @@ class MoverStockTest(unittest.TestCase):
         self.assertEqual(ubicar_sin_sitio(pendiente[0][0], [2], 1), "A-2")
         self.assertEqual(listar_sin_sitio(1), [])
         self.assertEqual(self._ubicacion_del_stock(), [2])
+
+    def test_corregir_material_sin_sitio_antes_de_ubicarlo(self):
+        mover_stock(1, [], 1)
+        pendiente = listar_sin_sitio(1)[0]
+        corregir_sin_sitio(pendiente[0], 1, 1, 10, 3, 1)
+        self.assertEqual(listar_sin_sitio(1)[0][3:6], (1, 10, 3))
+        ubicar_sin_sitio(pendiente[0], [2], 1)
+        conn = sqlite3.connect(self.db_path)
+        try:
+            fila = conn.execute("SELECT palets, unidades_sueltas FROM almacen_stock").fetchone()
+        finally:
+            conn.close()
+        self.assertEqual(fila, (1, 3))
+        mover_stock(1, [], 1)
+        corregir_sin_sitio(listar_sin_sitio(1)[0][0], 1, 0, 10, 0, 1)
+        self.assertEqual(listar_sin_sitio(1), [])
 
     def test_sin_capacidad_no_pierde_el_material(self):
         conn = sqlite3.connect(self.db_path)
