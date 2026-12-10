@@ -82,11 +82,13 @@ class MoverStockTest(unittest.TestCase):
         ubicar_sin_sitio(pendiente[0], [2], 1)
         conn = sqlite3.connect(self.db_path)
         try:
-            fila = conn.execute("SELECT palets, unidades_sueltas FROM almacen_stock").fetchone()
+            fila = conn.execute(
+                "SELECT id, palets, unidades_sueltas FROM almacen_stock"
+            ).fetchone()
         finally:
             conn.close()
-        self.assertEqual(fila, (1, 3))
-        mover_stock(1, [], 1)
+        self.assertEqual(fila[1:], (1, 3))
+        mover_stock(fila[0], [], 1)
         corregir_sin_sitio(listar_sin_sitio(1)[0][0], 1, 0, 10, 0, 1)
         self.assertEqual(listar_sin_sitio(1), [])
 
