@@ -92,6 +92,18 @@ class MoverStockTest(unittest.TestCase):
         corregir_sin_sitio(listar_sin_sitio(1)[0][0], 1, 0, 10, 0, 1)
         self.assertEqual(listar_sin_sitio(1), [])
 
+    def test_llevar_parte_del_material_a_sin_sitio(self):
+        mover_stock(1, [], 1, 1, 0)
+        conn = sqlite3.connect(self.db_path)
+        try:
+            restante = conn.execute("SELECT palets FROM almacen_stock").fetchone()
+        finally:
+            conn.close()
+        self.assertEqual(restante, (1,))
+        self.assertEqual(listar_sin_sitio(1)[0][3:6], (1, 10, 0))
+        with self.assertRaises(ValueError):
+            mover_stock(1, [], 1, 5, 0)
+
     def test_sin_capacidad_no_pierde_el_material(self):
         conn = sqlite3.connect(self.db_path)
         conn.execute("UPDATE almacen_ubicaciones SET capacidad_palets=1 WHERE id=2")

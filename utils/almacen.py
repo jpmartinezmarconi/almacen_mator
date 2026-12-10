@@ -215,8 +215,11 @@ def _colocar_en_ubicaciones(conn, almacen_id, material, codigo, palets, upp, sue
     raise ValueError(motivo)
 
 
-def mover_stock(stock_id, destinos, almacen_id):
-    """Mueve todo el material de una fila de stock a otra ubicacion de la misma nave."""
+def mover_stock(stock_id, destinos, almacen_id, palets=None, sueltas=0):
+    """Mueve material de una fila de stock a otra ubicacion de la misma nave.
+
+    Sin destinos lo deja sin sitio; con palets/sueltas solo lleva esa cantidad.
+    """
     destinos = [int(destino) for destino in destinos]
     conn = get_conn()
     try:
@@ -232,6 +235,37 @@ def mover_stock(stock_id, destinos, almacen_id):
             raise ValueError("El material ya no esta en esa ubicacion.")
         if destinos and all(destino == fila[1] for destino in destinos):
             raise ValueError("El material ya esta en esa ubicacion.")
+        if not destinos and palets is not None:
+            upp = fila[5]
+            palets, sueltas = int(palets), int(sueltas or 0)
+            total = fila[4] * upp + fila[6]
+            llevar = palets * upp + sueltas
+            if palets < 0 or sueltas < 0 or llevar <= 0:
+                raise ValueError("Indica una cantidad valida para llevar a sin sitio.")
+            if llevar > total:
+                raise ValueError(f"Solo hay {total} unidades disponibles de ese material.")
+            if llevar < total:
+                restantes_palets, restantes_sueltas = divmod(total - llevar, upp)
+                conn.execute(
+                    "UPDATE almacen_stock SET palets=?, unidades_sueltas=?, actualizado=? WHERE id=?",
+                    (restantes_palets, restantes_sueltas, ahora(), fila[0]),
+                )
+                conn.execute(
+                    "INSERT INTO almacen_sin_sitio "
+                    "(almacen_id, material, codigo_material, palets, unidades_por_palet, "
+                    "unidades_sueltas, espacios_por_palet, origen, actualizado) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    (
+                        almacen_id, fila[2], fila[3], llevar // upp, upp, llevar % upp,
+                        fila[7], fila[8], ahora(),
+                    ),
+                )
+                _registrar_movimiento_interno(
+                    conn, "traslado_salida", fila[1], fila[2], fila[3], llevar // upp, upp,
+                    llevar % upp, "Dejado sin sitio (parcial)",
+                )
+                conn.commit()
+                return None
         conn.execute("DELETE FROM almacen_stock WHERE id=?", (fila[0],))
         if destinos:
             destino_id, codigo_destino = _colocar_en_ubicaciones(

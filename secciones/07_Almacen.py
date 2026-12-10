@@ -255,11 +255,12 @@ with pestanas[0]:
             "assets",
             "mapa_nave1.xlsx",
         )
+        stock_mapa = listar_stock_ubicaciones(almacen_id, incluir_id=True)
         mapa_html, secciones_sin_mapa = crear_html_mapa(
             ruta_mapa,
             secciones,
             ubicaciones_por_seccion,
-            listar_stock_ubicaciones(almacen_id, incluir_id=True),
+            stock_mapa,
             sin_sitio=listar_sin_sitio(almacen_id),
             interactivo=True,
         )
@@ -271,9 +272,52 @@ with pestanas[0]:
         mensaje_mapa = st.session_state.pop("mapa_dnd_mensaje", None)
         if mensaje_mapa:
             getattr(st, mensaje_mapa[0])(mensaje_mapa[1])
+        pendiente_llevar = st.session_state.get("mapa_dnd_llevar")
+        fila_llevar = next(
+            (fila for fila in stock_mapa if fila[9] == pendiente_llevar), None
+        )
+        if pendiente_llevar and fila_llevar is None:
+            st.session_state.pop("mapa_dnd_llevar")
+        if fila_llevar is not None:
+            with st.form("llevar_sin_sitio"):
+                st.markdown(
+                    f"**Llevar a sin sitio:** {fila_llevar[3]} en {fila_llevar[1]} "
+                    f"({fila_llevar[5]} palets x {fila_llevar[6]} + {fila_llevar[7]} sueltas)"
+                )
+                col_p, col_s = st.columns(2)
+                palets_llevar = col_p.number_input(
+                    "Palets a llevar", min_value=0, max_value=int(fila_llevar[5]),
+                    step=1, value=int(fila_llevar[5]),
+                )
+                sueltas_llevar = col_s.number_input(
+                    "Unidades sueltas a llevar", min_value=0, step=1,
+                    value=int(fila_llevar[7]),
+                )
+                confirmar, cancelar = st.columns(2)
+                aceptar = confirmar.form_submit_button("Llevar a sin sitio", type="primary")
+                anular = cancelar.form_submit_button("Cancelar")
+            if anular:
+                st.session_state.pop("mapa_dnd_llevar")
+                st.rerun()
+            if aceptar:
+                try:
+                    mover_stock(
+                        fila_llevar[9], [], almacen_id, palets_llevar, sueltas_llevar
+                    )
+                    st.session_state["mapa_dnd_mensaje"] = (
+                        "success",
+                        "Material dejado sin sitio.",
+                    )
+                    st.session_state.pop("mapa_dnd_llevar")
+                    st.rerun()
+                except ValueError as error:
+                    st.error(str(error))
         accion = mapa_dnd(html=mapa_html, alto=860, key="mapa_dnd", default=None)
         if accion and accion.get("nonce") != st.session_state.get("mapa_dnd_ultimo"):
             st.session_state["mapa_dnd_ultimo"] = accion.get("nonce")
+            if accion["origen"] == "stock" and accion["destino"] == "sin_sitio":
+                st.session_state["mapa_dnd_llevar"] = int(accion["id"])
+                st.rerun()
             destinos = (
                 []
                 if accion["destino"] == "sin_sitio"
