@@ -6,6 +6,7 @@ import streamlit as st
 from utils.branding import mostrar_logo
 from utils.db import get_conn
 from utils.csv_storage import guardar_albaran_finalizado
+from utils.excel import excel_albaran, leer_ubicaciones_excel
 
 mostrar_logo()
 st.title("Albaranes Finalizados")
@@ -78,17 +79,29 @@ for albaran in resultados:
                     )
 
         ruta_excel = f"data/albaran_{id_}.xlsx"
-        if os.path.isfile(ruta_excel):
-            with open(ruta_excel, "rb") as archivo_excel:
-                st.download_button(
-                    label="Descargar Excel",
-                    data=archivo_excel.read(),
-                    file_name=f"albaran_{id_}.xlsx",
-                    mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                    key=f"descargar_excel_{id_}",
-                )
-        else:
-            st.caption("No hay un archivo Excel disponible para este albarán.")
+        datos_excel = {
+            "nombre": nombre,
+            "empresa": empresa,
+            "telefono": telefono,
+            "email": email,
+            "direccion_envio": direccion_envio,
+            "solicitado_por": solicitado_por,
+            "materiales": materiales,
+            "comentario": comentario,
+            "envio_recogida": envio_recogida,
+            "estado": estado,
+            "observaciones": obs,
+            "mensaje_final": msg_final,
+            "fecha": fecha,
+            "ubicaciones": leer_ubicaciones_excel(ruta_excel) if os.path.isfile(ruta_excel) else None,
+        }
+        st.download_button(
+            label="Descargar Excel",
+            data=excel_albaran(datos_excel, id_),
+            file_name=f"albaran_{id_}.xlsx",
+            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            key=f"descargar_excel_{id_}",
+        )
 
         if estado != "cancelado" and st.button(f"Finalizar definitivamente #{id_}"):
             cur.execute(
