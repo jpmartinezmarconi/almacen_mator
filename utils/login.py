@@ -26,7 +26,11 @@ def mostrar_login():
         enviado = st.form_submit_button("Entrar")
     if not enviado:
         return
-    permisos = permisos_para_clave(clave)
+    try:
+        permisos = permisos_para_clave(clave)
+    except ValueError as error:
+        st.error(str(error))
+        return
     if not permisos:
         st.error("Contraseña incorrecta.")
         return

@@ -60,12 +60,14 @@ for an individual warehouse or all warehouses. Both reports include a material a
 code summary and the stock detail by location.
 Access requires signing in on the home page with one of the configured passwords
 (the session is kept for 30 days in a signed cookie until "Cerrar sesión" is used).
-Every login grants the common sections (Entrada, Finalizados, Reportes, Ventas) plus:
+Except for SAT, every login grants the common sections (Entrada, Finalizados, Reportes, Ventas) plus:
 `ALBARANES_PASSWORD` → Procesando; `EQUIPOS_PASSWORD` / `EQUIPOS_PASSWORD_ADICIONAL` →
 Equipos; `ALMACEN_VIRTUAL_PASSWORD`, `ALMACEN_VIRTUAL_PASSWORD_ADICIONAL`,
 `ALMACEN_VIRTUAL_PASSWORD_TERCERA` or `CEO_PASSWORD` → Virtual Warehouse;
 `USUARIO_VENTAS_ONLINE` → everything except Procesando. Optionally set `SESION_SECRET`
 to sign sessions with a dedicated secret.
+`SAT_PASSWORD` grants only Entrada, Finalizados and Reportes. It must differ from
+every other configured login password; otherwise the shared password is rejected.
 <img width="1893" height="889" alt="Captura de pantalla 2026-10-28 155229" src="https://github.com/user-attachments/assets/afb705f1-beaf-4900-b02b-fe4a4677dc62" />
 <img width="1898" height="907" alt="Captura de pantalla 2026-10-28 155253" src="https://github.com/user-attachments/assets/673282b6-28cb-4c9c-87c4-7954531b7e52" />
 
