@@ -1,7 +1,5 @@
 # Almacen Mator <i class="devicon-python-plain"></i> <i class="devicon-postgresql-plain"></i> <i class="devicon-flask-original"></i> <i class="devicon-github-original"></i> 
 
-            <i class="devicon-visualstudio-plain"></i>
-          https://telegram.org/tour/screenshots
 
 Real-world Warehouse Management System (WMS) designed to support daily warehouse operations, including inventory control, order preparation, task tracking, and virtual warehouse mapping.
 
@@ -125,5 +123,4 @@ al arrancar el servicio y cada minuto mientras esté activo. El flujo
 servicio o del flujo puede retrasar la limpieza. Render gratuito tiene un
 sistema de archivos efímero, por lo que las fotos pueden desaparecer antes.
 En Render debe estar aplicado el comando de inicio de `render.yaml`.
-https://www.vectorlogo.zone/logos/python/python-ar21.svg
-https://www.vectorlogo.zone/logos/postgresql/postgresql-ar21.svg
+
