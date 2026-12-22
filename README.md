@@ -1,4 +1,7 @@
-# Almacen Mator
+# Almacen Mator <i class="devicon-python-plain"></i> <i class="devicon-postgresql-plain"></i> <i class="devicon-flask-original"></i> <i class="devicon-github-original"></i> 
+
+            <i class="devicon-visualstudio-plain"></i>
+          https://telegram.org/tour/screenshots
 
 Real-world Warehouse Management System (WMS) designed to support daily warehouse operations, including inventory control, order preparation, task tracking, and virtual warehouse mapping.
 
@@ -58,16 +61,7 @@ Visual representation of warehouse sectors, pallet positions, and occupancy.
 The inventory can be downloaded as a print-ready Excel workbook or printed directly,
 for an individual warehouse or all warehouses. Both reports include a material and
 code summary and the stock detail by location.
-Access requires signing in on the home page with one of the configured passwords
-(the session is kept for 30 days in a signed cookie until "Cerrar sesión" is used).
-Except for SAT, every login grants the common sections (Entrada, Finalizados, Reportes, Ventas) plus:
-`ALBARANES_PASSWORD` → Procesando; `EQUIPOS_PASSWORD` / `EQUIPOS_PASSWORD_ADICIONAL` →
-Equipos; `ALMACEN_VIRTUAL_PASSWORD`, `ALMACEN_VIRTUAL_PASSWORD_ADICIONAL`,
-`ALMACEN_VIRTUAL_PASSWORD_TERCERA` or `CEO_PASSWORD` → Virtual Warehouse;
-`USUARIO_VENTAS_ONLINE` → everything except Procesando. Optionally set `SESION_SECRET`
-to sign sessions with a dedicated secret.
-`SAT_PASSWORD` grants only Entrada, Finalizados and Reportes. It must differ from
-every other configured login password; otherwise the shared password is rejected.
+
 <img width="1893" height="889" alt="Captura de pantalla 2026-10-28 155229" src="https://github.com/user-attachments/assets/afb705f1-beaf-4900-b02b-fe4a4677dc62" />
 <img width="1898" height="907" alt="Captura de pantalla 2026-10-28 155253" src="https://github.com/user-attachments/assets/673282b6-28cb-4c9c-87c4-7954531b7e52" />
 
@@ -131,3 +125,5 @@ al arrancar el servicio y cada minuto mientras esté activo. El flujo
 servicio o del flujo puede retrasar la limpieza. Render gratuito tiene un
 sistema de archivos efímero, por lo que las fotos pueden desaparecer antes.
 En Render debe estar aplicado el comando de inicio de `render.yaml`.
+https://www.vectorlogo.zone/logos/python/python-ar21.svg
+https://www.vectorlogo.zone/logos/postgresql/postgresql-ar21.svg
